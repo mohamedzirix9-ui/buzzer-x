@@ -1,0 +1,2408 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>جرس المسابقات الاحترافي</title>
+    <style>
+        /* إعدادات أساسية وسلسة جداً للهاتف بدون لاغ */
+        *, *::before, *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        :root {
+            --bg-main: #090e1a;
+            --surface: rgba(15, 23, 42, 0.96);
+            --border-subtle: rgba(255, 255, 255, 0.14);
+            --accent: #fbbf24;
+            --accent-glow: rgba(251, 191, 36, 0.55);
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --danger: #ef4444;
+            --success: #10b981;
+            --overlay-dur: 0.65s;
+            --win-color: #fbbf24;
+            --bar-bg: #0b1120;
+            --sheet-bg: #0f172a;
+            --heading: #38bdf8;
+        }
+
+        body[data-theme="neon"] { --bg-main:#05010f; --bar-bg:#0d0622; --sheet-bg:#140a2e; --accent:#22d3ee; --accent-glow:rgba(34,211,238,.6); --heading:#f0abfc; --border-subtle:rgba(34,211,238,.3); }
+        body[data-theme="formal"] { --bg-main:#0b0f14; --bar-bg:#111827; --sheet-bg:#161d29; --accent:#e5e7eb; --accent-glow:rgba(229,231,235,.4); --heading:#93c5fd; }
+        body[data-theme="gold"] { --bg-main:#120d05; --bar-bg:#1c1408; --sheet-bg:#22190a; --accent:#f5c451; --accent-glow:rgba(245,196,81,.55); --heading:#fde68a; --border-subtle:rgba(245,196,81,.28); }
+
+        html, body {
+            width: 100%;
+            height: 100dvh;
+            overflow: hidden;
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Tahoma, Arial, sans-serif;
+            touch-action: manipulation;
+        }
+
+        svg {
+            display: inline-block;
+            flex-shrink: 0;
+            vertical-align: middle;
+        }
+
+        .app-shell {
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .team-zone {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+            overflow: hidden;
+        }
+
+        .team-zone.rotated {
+            transform: rotate(180deg);
+        }
+
+        .app-shell.online-host #zone2 { display: none; }
+        .app-shell.online-guest #zone1 { display: none; }
+        .app-shell.online-host #zone1,
+        .app-shell.online-guest #zone2 { flex: 1; }
+
+        /* أزرار الجرس العملاقة */
+        .buzzer-btn {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            border: none;
+            outline: none;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            color: #ffffff;
+            font-family: inherit;
+            touch-action: manipulation;
+            transition: transform 0.1s ease, opacity 0.25s ease;
+            will-change: transform, opacity;
+            overflow: hidden;
+        }
+
+        .buzzer-btn:active:not(:disabled) {
+            transform: scale(0.975);
+        }
+
+        /* أشكال الأزرار الأربعة */
+        .shape-fullscreen .team-zone { padding: 0; }
+        .shape-fullscreen .buzzer-btn {
+            border-radius: 0;
+            box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.14);
+        }
+
+        .shape-rounded #zone1,
+        .shape-rounded #zone2 { padding: 10px 12px 10px 12px; }
+        .shape-rounded .buzzer-btn {
+            border-radius: 28px;
+            box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42), inset 0 2px 0 rgba(255, 255, 255, 0.28);
+        }
+
+        .shape-circle .team-zone { padding: 14px; }
+        .shape-circle .buzzer-btn {
+            width: min(68vw, 35dvh);
+            height: min(68vw, 35dvh);
+            border-radius: 50%;
+            box-shadow: 0 14px 32px rgba(0, 0, 0, 0.5), inset 0 4px 0 rgba(255, 255, 255, 0.32);
+        }
+
+        .shape-square #zone1,
+        .shape-square #zone2 { padding: 10px 12px 10px 12px; }
+        .shape-square .buzzer-btn {
+            border-radius: 10px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38), inset 0 2px 0 rgba(255, 255, 255, 0.22);
+        }
+
+        /* حالات الأزرار */
+        .buzzer-btn.standby {
+            opacity: 0.72;
+            filter: saturate(0.85);
+            cursor: default;
+        }
+
+        .buzzer-btn.locked {
+            opacity: 0.24;
+            filter: grayscale(0.65);
+            cursor: not-allowed;
+        }
+
+        .buzzer-btn.winner-active {
+            opacity: 1;
+            filter: brightness(1.12);
+            box-shadow: 0 0 0 5px #ffffff, 0 0 48px rgba(255, 255, 255, 0.65);
+            animation: winnerPulse 0.7s ease-in-out infinite alternate;
+        }
+
+        .buzzer-btn.roulette-flash {
+            opacity: 1 !important;
+            filter: brightness(1.38) !important;
+            box-shadow: 0 0 0 6px var(--accent), 0 0 50px var(--accent-glow) !important;
+            transform: scale(1.015);
+        }
+
+        @keyframes winnerPulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.016); }
+        }
+
+        .team-name {
+            font-size: clamp(1.7rem, 7vw, 2.75rem);
+            font-weight: 900;
+            text-shadow: 0 3px 12px rgba(0, 0, 0, 0.38);
+            text-align: center;
+            padding: 0 18px;
+            line-height: 1.15;
+        }
+
+        .team-hint {
+            font-size: 0.88rem;
+            font-weight: 800;
+            padding: 6px 16px;
+            border-radius: 999px;
+            background: rgba(0, 0, 0, 0.32);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+        }
+
+        /* بطاقة مجموع النقاط المنفصلة داخل منطقة كل فريق */
+        .score-card {
+            position: absolute;
+            top: 12px;
+            inset-inline-start: 12px;
+            z-index: 15;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            background: rgba(9, 14, 26, 0.9);
+            border: 1.5px solid rgba(255, 255, 255, 0.2);
+            border-radius: 16px;
+            padding: 5px 9px;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+        }
+
+        .score-meta {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 52px;
+        }
+
+        .score-caption {
+            font-size: 0.62rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            line-height: 1;
+            margin-bottom: 2px;
+        }
+
+        .score-value {
+            font-size: 1.28rem;
+            font-weight: 900;
+            color: var(--accent);
+            line-height: 1;
+            font-variant-numeric: tabular-nums;
+            transition: transform 0.16s ease, color 0.16s ease;
+        }
+
+        .score-value.bump { transform: scale(1.42); }
+        .score-value.neg-bump { transform: scale(1.38); color: #fb7185 !important; }
+
+        .crown-badge { display: none; font-size: 0.95rem; line-height: 1; }
+        .crown-badge.visible { display: inline-block; }
+
+        .step-btn {
+            width: 34px;
+            height: 28px;
+            border-radius: 9px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            background: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 900;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+        .step-btn:active { transform: scale(0.88); background: rgba(255, 255, 255, 0.28); }
+        .app-shell.online-guest .step-btn { display: none; }
+
+        /* شريط التحكم الأوسط */
+        .center-bar {
+            position: relative;
+            z-index: 30;
+            width: 100%;
+            height: 54px;
+            background: var(--bar-bg);
+            border-top: 1px solid var(--border-subtle);
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 8px;
+            gap: 6px;
+            box-shadow: 0 0 24px rgba(0, 0, 0, 0.75);
+            flex-shrink: 0;
+        }
+
+        .tug-bar-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 4px;
+            background: #1e293b;
+            display: flex;
+            overflow: hidden;
+        }
+
+        .tug-seg { height: 100%; transition: width 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
+        .bar-group { display: flex; align-items: center; gap: 5px; z-index: 2; }
+
+        .timer-pill {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            background: rgba(30, 41, 59, 0.95);
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 5px 10px;
+            min-width: 62px;
+            justify-content: center;
+            font-size: 0.88rem;
+            font-weight: 900;
+            color: var(--accent);
+            font-variant-numeric: tabular-nums;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .timer-pill.off { color: var(--text-muted); opacity: 0.65; }
+        .timer-pill.danger {
+            color: #ffffff;
+            background: rgba(239, 68, 68, 0.88);
+            border-color: #fca5a5;
+            animation: timerPulse 0.55s ease-in-out infinite alternate;
+        }
+
+        .timer-progress-mini {
+            position: absolute;
+            bottom: 0;
+            inset-inline-start: 0;
+            height: 3px;
+            background: var(--accent);
+            transition: width 0.1s linear;
+        }
+
+        @keyframes timerPulse {
+            from { transform: scale(1); }
+            to { transform: scale(1.06); }
+        }
+
+        .round-badge {
+            font-size: 0.72rem;
+            font-weight: 800;
+            color: var(--text-muted);
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid var(--border-subtle);
+            border-radius: 10px;
+            padding: 5px 8px;
+            white-space: nowrap;
+        }
+
+        .round-badge.tiebreaker {
+            color: #fef08a;
+            background: rgba(245, 158, 11, 0.22);
+            border-color: rgba(251, 191, 36, 0.55);
+        }
+
+        .bar-btn {
+            height: 36px;
+            min-width: 36px;
+            border-radius: 11px;
+            border: 1px solid var(--border-subtle);
+            background: rgba(255, 255, 255, 0.08);
+            color: #f8fafc;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 0 8px;
+            font-family: inherit;
+            font-size: 0.74rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: transform 0.1s ease, background 0.15s ease;
+        }
+        .bar-btn:active { transform: scale(0.92); }
+        .bar-btn.reset-style { color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.12); }
+        .bar-btn.next-style { color: #052e16; background: #10b981; border-color: #10b981; }
+        .bar-btn.online-active { background: rgba(16, 185, 129, 0.25); border-color: #10b981; color: #6ee7b7; }
+
+        .room-mini-tag {
+            display: none;
+            font-size: 0.68rem;
+            font-weight: 900;
+            color: #6ee7b7;
+            background: rgba(16, 185, 129, 0.16);
+            border: 1px solid rgba(16, 185, 129, 0.45);
+            border-radius: 9px;
+            padding: 4px 7px;
+            direction: ltr;
+            white-space: nowrap;
+        }
+        .room-mini-tag.show { display: inline-flex; align-items: center; gap: 3px; }
+
+        /* زر "ابدأ" الأصفر الدائري المتوهج */
+        .start-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 35;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            opacity: 0;
+            transform: scale(0.85);
+            transition: opacity 0.25s ease, transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+
+        .start-overlay.show { opacity: 1; transform: scale(1); pointer-events: none; }
+
+        .start-halo {
+            position: relative;
+            width: 158px;
+            height: 158px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            pointer-events: auto;
+        }
+
+        .start-halo::before {
+            content: "";
+            position: absolute;
+            inset: -8px;
+            border-radius: 50%;
+            background: conic-gradient(from 0deg, #fbbf24, #fef08a, #f59e0b, #ffffff, #fbbf24);
+            animation: spinHalo 2.4s linear infinite;
+            filter: blur(4px);
+            opacity: 0.92;
+        }
+
+        .start-halo::after {
+            content: "";
+            position: absolute;
+            inset: -16px;
+            border-radius: 50%;
+            border: 2px solid rgba(251, 191, 36, 0.55);
+            animation: pingHalo 1.5s ease-out infinite;
+        }
+
+        @keyframes spinHalo { to { transform: rotate(360deg); } }
+        @keyframes pingHalo {
+            0% { transform: scale(0.92); opacity: 0.85; }
+            100% { transform: scale(1.24); opacity: 0; }
+        }
+
+        .start-btn {
+            position: relative;
+            z-index: 2;
+            width: 146px;
+            height: 146px;
+            border-radius: 50%;
+            border: 4px solid #fef08a;
+            background: radial-gradient(circle at 30% 30%, #fde047, #f59e0b);
+            color: #451a03;
+            font-family: inherit;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            box-shadow: 0 14px 36px rgba(245, 158, 11, 0.55), inset 0 4px 12px rgba(255, 255, 255, 0.65);
+            transition: transform 0.12s ease;
+        }
+        .start-btn:active { transform: scale(0.94); }
+        .start-btn-main { font-size: 1.95rem; font-weight: 900; line-height: 1; }
+        .start-btn-sub { font-size: 0.78rem; font-weight: 800; opacity: 0.85; }
+
+        /* نافذة إعلان الفائز بعد الضغط مع 4 أنيميشنات مخصصة */
+        .winner-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 45;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(2, 6, 23, 0.68);
+            opacity: 0;
+            pointer-events: none;
+            perspective: 1000px;
+            transition: opacity var(--overlay-dur) ease;
+            padding: 16px;
+            overflow: hidden;
+        }
+
+        .winner-overlay.show { opacity: 1; pointer-events: auto; }
+
+        .shockwave-ring {
+            position: absolute;
+            width: 130px;
+            height: 130px;
+            border-radius: 50%;
+            border: 8px solid var(--win-color);
+            box-shadow: 0 0 36px var(--win-color), inset 0 0 24px var(--win-color);
+            opacity: 0;
+            transform: scale(0.2);
+            pointer-events: none;
+        }
+
+        .winner-overlay.show .shockwave-ring {
+            animation: shockwaveExpand calc(var(--overlay-dur) * 1.15) cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes shockwaveExpand {
+            0% { transform: scale(0.2); opacity: 0.95; }
+            65% { opacity: 0.5; }
+            100% { transform: scale(9.5); opacity: 0; }
+        }
+
+        .winner-card {
+            position: relative;
+            z-index: 2;
+            width: min(94vw, 390px);
+            background: rgba(15, 23, 42, 0.96);
+            border: 3px solid var(--win-color);
+            border-radius: 28px;
+            padding: 22px 18px;
+            text-align: center;
+            box-shadow: 0 26px 64px rgba(0, 0, 0, 0.85), 0 0 26px rgba(251, 191, 36, 0.25);
+            will-change: transform, opacity;
+        }
+
+        .winner-overlay.anim-bounce .winner-card { transform: scale(0.55) translateY(45px); opacity: 0; transition: transform var(--overlay-dur) cubic-bezier(0.34, 1.56, 0.64, 1), opacity var(--overlay-dur) ease; }
+        .winner-overlay.anim-bounce.show .winner-card { transform: scale(1) translateY(0); opacity: 1; }
+        .winner-overlay.anim-zoom .winner-card { transform: scale(0.2); opacity: 0; transition: transform var(--overlay-dur) cubic-bezier(0.16, 1, 0.3, 1), opacity var(--overlay-dur) ease; }
+        .winner-overlay.anim-zoom.show .winner-card { transform: scale(1); opacity: 1; }
+        .winner-overlay.anim-flip .winner-card { transform: rotateY(88deg) scale(0.8); opacity: 0; transition: transform var(--overlay-dur) cubic-bezier(0.2, 0.8, 0.2, 1), opacity var(--overlay-dur) ease; }
+        .winner-overlay.anim-flip.show .winner-card { transform: rotateY(0deg) scale(1); opacity: 1; }
+        .winner-overlay.anim-slide .winner-card { transform: translateY(-110px) scale(0.92); opacity: 0; transition: transform var(--overlay-dur) cubic-bezier(0.22, 1, 0.36, 1), opacity var(--overlay-dur) ease; }
+        .winner-overlay.anim-slide.show .winner-card { transform: translateY(0) scale(1); opacity: 1; }
+
+        .winner-badge {
+            display: inline-block;
+            font-size: 0.78rem;
+            font-weight: 800;
+            color: #0b1120;
+            background: var(--accent);
+            padding: 4px 12px;
+            border-radius: 999px;
+            margin-bottom: 10px;
+        }
+
+        .winner-title { font-size: 1.9rem; font-weight: 900; color: #ffffff; margin-bottom: 6px; }
+        .winner-meta { font-size: 0.88rem; font-weight: 700; color: #cbd5e1; margin-bottom: 16px; }
+
+        .banner-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+        .app-shell.online-guest ~ #winnerOverlay .banner-actions { display: none; }
+
+        .action-btn {
+            border: none;
+            border-radius: 14px;
+            padding: 12px 10px;
+            font-family: inherit;
+            font-size: 0.86rem;
+            font-weight: 900;
+            cursor: pointer;
+            transition: transform 0.1s ease;
+        }
+        .action-btn:active { transform: scale(0.95); }
+        .btn-correct { background: #10b981; color: #052e16; }
+        .btn-wrong { background: #ef4444; color: #ffffff; }
+        .btn-pass { background: #f59e0b; color: #451a03; }
+        .btn-ignore { background: rgba(255, 255, 255, 0.12); color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.18); }
+
+        /* شارة 0 نقطة / كسر التعادل */
+        .zero-toast {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.6);
+            z-index: 55;
+            background: rgba(15, 23, 42, 0.97);
+            border: 2px solid #ef4444;
+            color: #fca5a5;
+            border-radius: 22px;
+            padding: 18px 26px;
+            font-size: 1.18rem;
+            font-weight: 900;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease, transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+            max-width: 90vw;
+        }
+        .zero-toast.tiebreaker { border-color: var(--accent); color: #fef08a; box-shadow: 0 20px 55px rgba(251, 191, 36, 0.45); }
+        .zero-toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+
+        /* شاشة احتفالية البطل النهائي مع Canvas قصاصات ورقية */
+        .champion-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 70;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, rgba(30, 41, 59, 0.95), rgba(2, 6, 23, 0.98));
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.45s ease;
+            padding: 18px;
+            overflow: hidden;
+        }
+        .champion-overlay.show { opacity: 1; pointer-events: auto; }
+        #confettiCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+        .champion-card {
+            position: relative;
+            z-index: 2;
+            width: min(92vw, 390px);
+            background: rgba(15, 23, 42, 0.94);
+            border: 3px solid var(--accent);
+            border-radius: 30px;
+            padding: 26px 20px;
+            text-align: center;
+            box-shadow: 0 0 60px rgba(251, 191, 36, 0.4), 0 24px 60px rgba(0, 0, 0, 0.85);
+            transform: scale(0.75) translateY(24px);
+            transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .champion-overlay.show .champion-card { transform: scale(1) translateY(0); }
+
+        .trophy-glow {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 96px;
+            height: 96px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(251, 191, 36, 0.35), transparent 70%);
+            margin-bottom: 10px;
+            animation: trophyFloat 2.2s ease-in-out infinite;
+        }
+        @keyframes trophyFloat {
+            0%, 100% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-8px) scale(1.06); }
+        }
+
+        .champion-label { font-size: 0.85rem; font-weight: 800; color: var(--accent); margin-bottom: 6px; }
+        .champion-name { font-size: 2rem; font-weight: 900; color: #ffffff; margin-bottom: 14px; text-shadow: 0 4px 16px rgba(0, 0, 0, 0.6); }
+        .champion-scores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+        .champ-score-box { background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 16px; padding: 10px 8px; }
+        .champ-score-box .cname { font-size: 0.78rem; font-weight: 800; color: var(--text-muted); margin-bottom: 4px; }
+        .champ-score-box .cval { font-size: 1.45rem; font-weight: 900; color: var(--accent); font-variant-numeric: tabular-nums; }
+        .champ-rounds-meta { font-size: 0.8rem; font-weight: 800; color: var(--text-muted); margin-bottom: 16px; }
+        .champ-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+        .btn-new-match { background: linear-gradient(135deg, #fde047, #f59e0b); color: #451a03; border: none; border-radius: 14px; padding: 13px; font-family: inherit; font-size: 0.92rem; font-weight: 900; cursor: pointer; }
+        .btn-close-champ { background: rgba(255, 255, 255, 0.12); color: #f8fafc; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 14px; padding: 13px; font-family: inherit; font-size: 0.92rem; font-weight: 800; cursor: pointer; }
+
+        .flash-layer { position: fixed; inset: 0; background: #ffffff; opacity: 0; pointer-events: none; z-index: 48; transition: opacity 0.16s ease; }
+
+        /* نوافذ الإعدادات والسجل */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.82);
+            backdrop-filter: blur(6px);
+            z-index: 60;
+            display: none;
+            align-items: flex-end;
+            justify-content: center;
+        }
+        .modal-overlay.open { display: flex; }
+
+        .modal-sheet {
+            width: min(100%, 480px);
+            max-height: 88dvh;
+            background: var(--sheet-bg);
+            border-top: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 26px 26px 0 0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.8);
+            animation: slideUp 0.25s cubic-bezier(0.2, 0.8, 0.2, 1);
+        }
+        @keyframes slideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
+        .sheet-handle { width: 44px; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, 0.25); margin: 10px auto 4px auto; }
+        .modal-header { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px 12px 16px; }
+        .modal-header h3 { font-size: 1.05rem; font-weight: 900; color: var(--accent); }
+
+        .tabs-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 0 12px 10px 12px; border-bottom: 1px solid var(--border-subtle); }
+        .tab-btn { border: none; background: rgba(255, 255, 255, 0.05); color: var(--text-muted); border-radius: 11px; padding: 8px 4px; font-family: inherit; font-size: 0.7rem; font-weight: 800; cursor: pointer; }
+        .tab-btn.active { background: var(--accent); color: #0b1120; }
+
+        .modal-body { padding: 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; flex: 1; }
+        .tab-panel { display: none; flex-direction: column; gap: 12px; }
+        .tab-panel.active { display: flex; }
+
+        .setting-card { background: rgba(30, 41, 59, 0.7); border: 1px solid rgba(255, 255, 255, 0.09); border-radius: 16px; padding: 12px; }
+        .setting-heading { font-size: 0.82rem; font-weight: 900; color: var(--heading); margin-bottom: 10px; }
+        .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+        .row:last-child { margin-bottom: 0; }
+        .row-label { font-size: 0.82rem; font-weight: 700; color: #e2e8f0; }
+
+        input[type="text"], input[type="number"], select {
+            background: #0f172a;
+            border: 1px solid #475569;
+            border-radius: 10px;
+            color: #ffffff;
+            padding: 7px 10px;
+            font-family: inherit;
+            font-size: 0.82rem;
+            font-weight: 700;
+            outline: none;
+        }
+        input[type="color"] { width: 40px; height: 30px; border: none; border-radius: 8px; background: transparent; cursor: pointer; }
+        input[type="range"] { width: 126px; accent-color: var(--accent); }
+        input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--accent); cursor: pointer; }
+
+        .color-dots { display: flex; gap: 6px; align-items: center; }
+        .color-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.35); cursor: pointer; }
+
+        .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+        .chip { border: 1px solid #475569; background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 6px 10px; font-family: inherit; font-size: 0.74rem; font-weight: 800; cursor: pointer; }
+        .chip.selected { background: var(--accent); color: #0b1120; border-color: var(--accent); }
+
+        .preview-btn { background: #0284c7; color: #ffffff; border: none; border-radius: 10px; padding: 7px 10px; font-family: inherit; font-size: 0.74rem; font-weight: 800; cursor: pointer; white-space: nowrap; }
+        .modal-footer { display: flex; gap: 8px; padding: 12px 14px 16px 14px; background: var(--bar-bg); border-top: 1px solid var(--border-subtle); }
+        .save-btn { flex: 1; background: #10b981; color: #052e16; border: none; border-radius: 14px; padding: 12px; font-family: inherit; font-size: 0.92rem; font-weight: 900; cursor: pointer; }
+        .danger-btn { background: rgba(239, 68, 68, 0.18); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.4); border-radius: 14px; padding: 12px 14px; font-family: inherit; font-size: 0.82rem; font-weight: 800; cursor: pointer; }
+
+        input { user-select: text; -webkit-user-select: text; }
+        .start-overlay:not(.show) .start-halo { pointer-events: none; }
+        .start-overlay:not(.show) .start-halo::before,
+        .start-overlay:not(.show) .start-halo::after { animation: none; }
+
+        .bar-btn.mult { min-width: 40px; font-size: 0.9rem; }
+        .bar-btn.mult.on { background: var(--accent); border-color: var(--accent); color: #0b1120; }
+        @media (max-width: 440px) {
+            .center-bar { padding: 0 5px; gap: 3px; }
+            .bar-group { gap: 3px; }
+            #barNextLabel { display: none; }
+            .round-badge { padding: 5px 6px; font-size: 0.68rem; max-width: 84px; white-space: normal; text-align: center; line-height: 1.2; }
+            .timer-pill { min-width: 56px; padding: 5px 7px; }
+        }
+
+        .streak-badge { display: none; font-size: 0.82rem; font-weight: 900; white-space: nowrap; }
+        .streak-badge.visible { display: inline-block; }
+
+        /* الأدوات الجانبية للحكم */
+        .side-dock {
+            position: absolute; z-index: 20; inset-inline-end: 8px;
+            bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+            display: flex; flex-direction: column; align-items: center; gap: 6px;
+        }
+        .dock-btn { width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,0.25); background: rgba(9,14,26,0.88); color: #fff; font-size: 1.15rem; cursor: pointer; touch-action: manipulation; }
+        .dock-btn:active { transform: scale(0.9); }
+        .dock-items { display: none; flex-direction: column; gap: 6px; }
+        .side-dock.open .dock-items { display: flex; }
+
+        .steal-count { display: none; font-size: 3.2rem; font-weight: 900; line-height: 1; margin-bottom: 14px; color: var(--accent); font-variant-numeric: tabular-nums; }
+        .steal-count.show { display: block; }
+
+        .history-list { display: flex; flex-direction: column; gap: 6px; }
+        .h-item { display: flex; align-items: center; gap: 8px; background: rgba(30,41,59,0.7); border-radius: 12px; border-inline-start: 4px solid #64748b; padding: 8px 10px; }
+        .h-round { font-size: 0.72rem; font-weight: 900; color: var(--text-muted); min-width: 30px; }
+        .h-main { flex: 1; min-width: 0; }
+        .h-team { font-size: 0.85rem; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .h-sub { font-size: 0.72rem; color: var(--text-muted); font-weight: 700; }
+        .h-pts { font-weight: 900; font-variant-numeric: tabular-nums; direction: ltr; }
+        .hint-text { font-size: 0.74rem; color: var(--text-muted); font-weight: 700; line-height: 1.5; }
+
+        .start-tools { position: absolute; top: calc(50% + 98px); left: 0; right: 0; display: flex; justify-content: center; gap: 10px; }
+        .start-overlay.show .start-tools { pointer-events: auto; width: max-content; margin: 0 auto; }
+        .start-tools .bar-btn { height: 42px; min-width: 56px; background: rgba(9,14,26,0.92); border-color: rgba(255,255,255,0.3); }
+        .start-tools .bar-btn.mult.on { background: var(--accent); }
+
+        .score-value, .step-btn, .cval, #multBtn { direction: ltr; unicode-bidi: isolate; }
+        #zone2 .score-card, #zone1.rotated .score-card { top: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+
+        /* نافذة اختيار الوضع والغرفة الأونلاين */
+        .mode-modal-card {
+            width: min(94vw, 400px);
+            background: var(--sheet-bg);
+            border: 1.5px solid var(--border-subtle);
+            border-radius: 26px;
+            padding: 20px 18px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            margin: auto;
+        }
+        .conn-badge {
+            text-align: center;
+            padding: 8px 12px;
+            border-radius: 12px;
+            font-size: 0.78rem;
+            font-weight: 800;
+            background: rgba(251, 191, 36, 0.14);
+            border: 1px solid rgba(251, 191, 36, 0.45);
+            color: #fde047;
+        }
+        .conn-badge.ok { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+        .conn-badge.err { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+        .mode-choice-btn {
+            width: 100%;
+            padding: 14px;
+            border-radius: 16px;
+            border: 1px solid var(--border-subtle);
+            background: rgba(30, 41, 59, 0.85);
+            color: #fff;
+            font-family: inherit;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-align: start;
+            cursor: pointer;
+        }
+        .mode-choice-btn.online { border-color: rgba(56, 189, 248, 0.5); background: linear-gradient(135deg, rgba(2,132,199,0.22), rgba(225,29,72,0.16)); }
+        .mode-choice-btn:active { transform: scale(0.97); }
+        .room-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; background: rgba(255,255,255,0.06); padding: 4px; border-radius: 12px; }
+        .room-tab { border: none; background: transparent; color: var(--text-muted); padding: 9px 6px; border-radius: 9px; font-family: inherit; font-size: 0.78rem; font-weight: 800; cursor: pointer; }
+        .room-tab.active { background: var(--accent); color: #0b1120; }
+        .room-code-box { text-align: center; padding: 14px; border-radius: 16px; background: rgba(251, 191, 36, 0.1); border: 2px dashed rgba(251, 191, 36, 0.55); }
+        .room-code-big { font-size: 2.2rem; font-weight: 900; letter-spacing: 0.22em; color: #fde047; direction: ltr; font-variant-numeric: tabular-nums; }
+        .room-code-input { width: 100%; padding: 12px; font-size: 1.7rem; font-weight: 900; text-align: center; letter-spacing: 0.25em; direction: ltr; border-radius: 14px; }
+        .room-status-msg { font-size: 0.78rem; font-weight: 700; color: #fca5a5; text-align: center; min-height: 18px; }
+        .room-action-btn { width: 100%; padding: 12px; border: none; border-radius: 14px; font-family: inherit; font-size: 0.9rem; font-weight: 900; cursor: pointer; }
+        .room-action-btn:disabled { opacity: 0.6; pointer-events: none; }
+        .room-btn-gold { background: linear-gradient(135deg, #fde047, #f59e0b); color: #451a03; }
+        .room-btn-blue { background: #0284c7; color: #fff; }
+        .room-btn-ghost { background: rgba(255,255,255,0.08); color: #e2e8f0; border: 1px solid var(--border-subtle); }
+        .room-btn-exit { background: rgba(239,68,68,0.18); color: #fca5a5; border: 1px solid rgba(239,68,68,0.4); }
+    </style>
+</head>
+<body>
+
+    <div id="flashLayer" class="flash-layer"></div>
+
+    <main id="appShell" class="app-shell shape-fullscreen">
+        <!-- الفريق الأول (العلوي) -->
+        <section id="zone1" class="team-zone">
+            <div class="score-card">
+                <span id="crown1" class="crown-badge" title="Leader">👑</span>
+                <span id="streak1" class="streak-badge"></span>
+                <button type="button" class="step-btn" data-team="1" data-dir="-0.5">-0.5</button>
+                <div class="score-meta">
+                    <span class="score-caption">المجموع</span>
+                    <span id="score1" class="score-value">0</span>
+                </div>
+                <button type="button" class="step-btn" data-team="1" data-dir="0.5">+0.5</button>
+            </div>
+            <button id="buzzer1" type="button" class="buzzer-btn standby" style="background-color: #0284c7;">
+                <span id="name1" class="team-name">الفريق الأول</span>
+                <span id="hint1" class="team-hint">اضغط ابدأ للبدء</span>
+            </button>
+        </section>
+
+        <!-- شريط التحكم الأوسط -->
+        <nav class="center-bar" aria-label="Control Bar">
+            <div class="tug-bar-line">
+                <div id="tug1" class="tug-seg" style="width: 50%; background-color: #0284c7;"></div>
+                <div id="tug2" class="tug-seg" style="width: 50%; background-color: #e11d48;"></div>
+            </div>
+
+            <div class="bar-group">
+                <button id="barNextBtn" type="button" class="bar-btn next-style">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="5 3 19 12 5 21 5 3"></polygon>
+                    </svg>
+                    <span id="barNextLabel">جولة</span>
+                </button>
+                <button id="barResetBtn" type="button" class="bar-btn reset-style" title="Reset">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="1 4 1 10 7 10"></polyline>
+                        <path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path>
+                    </svg>
+                </button>
+                <button id="onlineRoomBtn" type="button" class="bar-btn" title="غرفة أونلاين">🌐</button>
+            </div>
+
+            <div class="bar-group">
+                <span id="roundBadge" class="round-badge">جولة 1</span>
+                <span id="roomMiniTag" class="room-mini-tag">#----</span>
+            </div>
+
+            <div class="bar-group">
+                <div id="timerPill" class="timer-pill">
+                    <span id="timerText">00:15</span>
+                    <div id="timerMiniBar" class="timer-progress-mini" style="width: 100%;"></div>
+                </div>
+                <button id="openSettingsBtn" type="button" class="bar-btn" title="Settings">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                </button>
+            </div>
+        </nav>
+
+        <!-- الفريق الثاني (السفلي) -->
+        <section id="zone2" class="team-zone">
+            <div class="score-card">
+                <span id="crown2" class="crown-badge" title="Leader">👑</span>
+                <span id="streak2" class="streak-badge"></span>
+                <button type="button" class="step-btn" data-team="2" data-dir="-0.5">-0.5</button>
+                <div class="score-meta">
+                    <span class="score-caption">المجموع</span>
+                    <span id="score2" class="score-value">0</span>
+                </div>
+                <button type="button" class="step-btn" data-team="2" data-dir="0.5">+0.5</button>
+            </div>
+            <button id="buzzer2" type="button" class="buzzer-btn standby" style="background-color: #e11d48;">
+                <span id="name2" class="team-name">الفريق الثاني</span>
+                <span id="hint2" class="team-hint">اضغط ابدأ للبدء</span>
+            </button>
+            <div id="sideDock" class="side-dock">
+                <div class="dock-items">
+                    <button type="button" class="dock-btn" data-sfx="applause" aria-label="Applause">👏</button>
+                    <button type="button" class="dock-btn" data-sfx="buzz" aria-label="Wrong buzzer">❌</button>
+                    <button type="button" class="dock-btn" data-sfx="drum" aria-label="Drum roll">🥁</button>
+                    <button type="button" class="dock-btn" id="historyBtn" aria-label="History">📋</button>
+                </div>
+                <button type="button" class="dock-btn" id="dockToggle" aria-label="Referee tools">🎛️</button>
+            </div>
+        </section>
+    </main>
+
+    <!-- زر "ابدأ" الأصفر الدائري المتوهج -->
+    <div id="startOverlay" class="start-overlay show">
+        <div class="start-halo">
+            <button id="startRoundBtn" type="button" class="start-btn">
+                <span id="startRoundMain" class="start-btn-main">ابدأ</span>
+                <span id="startRoundSub" class="start-btn-sub">جولة 1</span>
+            </button>
+        </div>
+        <div class="start-tools">
+            <button id="multBtn" type="button" class="bar-btn mult" aria-label="Multiplier">×1</button>
+            <button id="undoBtn" type="button" class="bar-btn" title="Undo" style="display:none;">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M9 14L4 9l5-5"></path>
+                    <path d="M20 20v-7a4 4 0 0 0-4-4H4"></path>
+                </svg>
+            </button>
+        </div>
+    </div>
+
+    <!-- نافذة ما بعد الضغط بأنيميشن مخصص -->
+    <div id="winnerOverlay" class="winner-overlay anim-bounce">
+        <div class="shockwave-ring"></div>
+        <div id="winnerCard" class="winner-card">
+            <div id="winnerBadge" class="winner-badge">أول من ضغط!</div>
+            <h2 id="winnerTitle" class="winner-title">الفريق الأول</h2>
+            <div id="winnerMeta" class="winner-meta">وقت الاستجابة: 0.00 ثانية</div>
+            <div id="stealCount" class="steal-count"></div>
+            <div class="banner-actions">
+                <button id="btnCorrect" type="button" class="action-btn btn-correct">صحيحة (+1)</button>
+                <button id="btnWrong" type="button" class="action-btn btn-wrong">خاطئة</button>
+            </div>
+            <div class="banner-actions" style="margin-bottom: 0;">
+                <button id="btnPassTurn" type="button" class="action-btn btn-pass">نقل الدور</button>
+                <button id="btnIgnore" type="button" class="action-btn btn-ignore">جولة جديدة</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- شارة 0 نقطة / كسر التعادل -->
+    <div id="zeroToast" class="zero-toast">0 نقطة للفريقين!</div>
+
+    <!-- شاشة احتفالية البطل النهائي -->
+    <div id="championOverlay" class="champion-overlay">
+        <canvas id="confettiCanvas"></canvas>
+        <div class="champion-card">
+            <div class="trophy-glow">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="#fbbf24" stroke="#fef08a" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"></path>
+                    <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"></path>
+                    <path d="M4 22h16"></path>
+                    <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"></path>
+                    <path d="M14 14.66V17c0 .55-.47.98.97 1.21C16.15 18.75 17 20.24 17 22"></path>
+                    <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"></path>
+                </svg>
+            </div>
+            <div id="champLabel" class="champion-label">بطل المسابقة النهائي!</div>
+            <div id="champName" class="champion-name">الفريق الأول</div>
+            <div class="champion-scores">
+                <div class="champ-score-box">
+                    <div id="champTeam1Name" class="cname">الفريق الأول</div>
+                    <div id="champTeam1Score" class="cval">0</div>
+                </div>
+                <div class="champ-score-box">
+                    <div id="champTeam2Name" class="cname">الفريق الثاني</div>
+                    <div id="champTeam2Score" class="cval">0</div>
+                </div>
+            </div>
+            <div id="champRoundsMeta" class="champ-rounds-meta">عدد الجولات الملعوبة: 5</div>
+            <div class="champ-actions">
+                <button id="newMatchBtn" type="button" class="btn-new-match">مباراة جديدة</button>
+                <button id="closeChampBtn" type="button" class="btn-close-champ">إغلاق</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- نافذة اختيار الوضع والغرفة الأونلاين -->
+    <div id="onlineModal" class="modal-overlay open">
+        <div class="mode-modal-card">
+            <div style="text-align:center;">
+                <div style="font-size:1.35rem;font-weight:900;color:var(--accent);margin-bottom:4px;">جرس المسابقات الاحترافي</div>
+                <div style="font-size:0.8rem;color:var(--text-muted);font-weight:700;">اختر طريقة اللعب</div>
+            </div>
+
+            <div id="connBadge" class="conn-badge">جاري الاتصال...</div>
+
+            <div id="modePickerView" style="display:flex;flex-direction:column;gap:10px;">
+                <button type="button" id="pickLocalBtn" class="mode-choice-btn">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+                        <line x1="12" y1="18" x2="12.01" y2="18"></line>
+                    </svg>
+                    <div>
+                        <div style="font-weight:900;font-size:0.95rem;">لعب على هاتف واحد</div>
+                        <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">زرين عملاقين مقسمين على نفس الشاشة (أوفلاين)</div>
+                    </div>
+                </button>
+                <button type="button" id="pickOnlineBtn" class="mode-choice-btn online">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+                        <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+                        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+                        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+                    </svg>
+                    <div>
+                        <div style="font-weight:900;font-size:0.95rem;">هاتفين متصلين أونلاين</div>
+                        <div style="font-size:0.75rem;color:var(--text-muted);font-weight:600;">كل فريق له هاتفه وزر عملاق لوحده</div>
+                    </div>
+                </button>
+            </div>
+
+            <div id="roomSetupView" style="display:none;flex-direction:column;gap:10px;">
+                <div class="room-tabs">
+                    <button type="button" id="tabHostRoom" class="room-tab active">إنشاء غرفة (هاتف 1 / المضيف)</button>
+                    <button type="button" id="tabJoinRoom" class="room-tab">انضمام لغرفة (هاتف 2 / الفريق 2)</button>
+                </div>
+
+                <div id="hostRoomPane" style="display:flex;flex-direction:column;gap:10px;">
+                    <div class="room-code-box">
+                        <div style="font-size:0.74rem;color:var(--text-muted);font-weight:700;margin-bottom:4px;">كود الغرفة للهاتف الثاني</div>
+                        <div id="generatedRoomCode" class="room-code-big">----</div>
+                    </div>
+                    <button type="button" id="btnCreateRoom" class="room-action-btn room-btn-gold">توليد كود غرفة وبدء اللعب</button>
+                </div>
+
+                <div id="joinRoomPane" style="display:none;flex-direction:column;gap:10px;">
+                    <input type="text" id="joinRoomInput" class="room-code-input" inputmode="numeric" maxlength="8" placeholder="0000" autocomplete="off">
+                    <button type="button" id="btnJoinRoom" class="room-action-btn room-btn-blue">دخول الغرفة (الفريق 2)</button>
+                </div>
+
+                <div id="roomStatusMsg" class="room-status-msg"></div>
+                <button type="button" id="btnBackToModePicker" class="room-action-btn room-btn-ghost">رجوع</button>
+            </div>
+
+            <button type="button" id="btnExitRoom" class="room-action-btn room-btn-exit" style="display:none;">خروج من الغرفة (العودة للوضع المحلي)</button>
+        </div>
+    </div>
+
+    <!-- سجل الجولات -->
+    <div id="historyModal" class="modal-overlay">
+        <div class="modal-sheet">
+            <div class="sheet-handle"></div>
+            <div class="modal-header">
+                <h3 id="historyTitle">سجل الجولات</h3>
+                <button id="closeHistoryBtn" type="button" class="bar-btn" style="width:32px;height:32px;padding:0;">✕</button>
+            </div>
+            <div class="modal-body"><div id="historyList" class="history-list"></div></div>
+        </div>
+    </div>
+
+    <!-- نافذة الإعدادات بـ 4 تبويبات -->
+    <div id="settingsModal" class="modal-overlay">
+        <div class="modal-sheet">
+            <div class="sheet-handle"></div>
+            <div class="modal-header">
+                <h3 id="settingsTitle">إعدادات المسابقة</h3>
+                <div style="display:flex;align-items:center;gap:6px;">
+                    <select id="inLang" aria-label="Language" style="padding:5px 8px;font-size:0.75rem;border-color:var(--accent);color:var(--accent);">
+                        <option value="ar">العربية</option>
+                        <option value="fr">Français</option>
+                        <option value="en">English</option>
+                    </select>
+                    <button id="closeSettingsBtn" type="button" class="bar-btn" style="width:32px;height:32px;padding:0;">✕</button>
+                </div>
+            </div>
+
+            <div class="tabs-bar">
+                <button type="button" class="tab-btn active" data-tab="tabTeams" id="tabBtnTeams">الفرق والمظهر</button>
+                <button type="button" class="tab-btn" data-tab="tabRounds" id="tabBtnRounds">المؤقت والجولات</button>
+                <button type="button" class="tab-btn" data-tab="tabSound" id="tabBtnSound">الأصوات والأنيميشن</button>
+                <button type="button" class="tab-btn" data-tab="tabPoints" id="tabBtnPoints">النقاط والقواعد</button>
+            </div>
+
+            <div class="modal-body">
+                <!-- التبويب 1: الفرق والمظهر -->
+                <div id="tabTeams" class="tab-panel active">
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hThemes">الثيمات</div>
+                        <div id="themeChips" class="chips"></div>
+                    </div>
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hTeam1">الفريق الأول</div>
+                        <div class="row">
+                            <span class="row-label" id="lblName1">الاسم:</span>
+                            <input id="inName1" type="text" maxlength="22" style="width:170px;">
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblColor1">اللون:</span>
+                            <div class="color-dots" data-for="inColor1">
+                                <button type="button" class="color-dot" style="background:#0284c7" data-hex="#0284c7"></button>
+                                <button type="button" class="color-dot" style="background:#2563eb" data-hex="#2563eb"></button>
+                                <button type="button" class="color-dot" style="background:#7c3aed" data-hex="#7c3aed"></button>
+                                <button type="button" class="color-dot" style="background:#059669" data-hex="#059669"></button>
+                                <input id="inColor1" type="color">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hTeam2">الفريق الثاني</div>
+                        <div class="row">
+                            <span class="row-label" id="lblName2">الاسم:</span>
+                            <input id="inName2" type="text" maxlength="22" style="width:170px;">
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblColor2">اللون:</span>
+                            <div class="color-dots" data-for="inColor2">
+                                <button type="button" class="color-dot" style="background:#e11d48" data-hex="#e11d48"></button>
+                                <button type="button" class="color-dot" style="background:#ea580c" data-hex="#ea580c"></button>
+                                <button type="button" class="color-dot" style="background:#d97706" data-hex="#d97706"></button>
+                                <button type="button" class="color-dot" style="background:#db2777" data-hex="#db2777"></button>
+                                <input id="inColor2" type="color">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hShapeDir">شكل الأزرار والاتجاه</div>
+                        <div id="shapeChips" class="chips" style="margin-bottom:10px;"></div>
+                        <div class="row">
+                            <span class="row-label" id="lblRotate">تدوير الفريق الأول 180° (وجهاً لوجه)</span>
+                            <input id="inRotate" type="checkbox">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- التبويب 2: المؤقت والجولات -->
+                <div id="tabRounds" class="tab-panel">
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hRoundsTie">عدد الجولات وكسر التعادل</div>
+                        <div class="row">
+                            <span class="row-label" id="lblTotalRounds">إجمالي الجولات (0 = مفتوح):</span>
+                            <input id="inTotalRounds" type="number" min="0" max="99" style="width:82px;text-align:center;">
+                        </div>
+                        <div id="roundChips" class="chips" style="margin-bottom:10px;"></div>
+                        <div class="row">
+                            <span class="row-label" id="lblAutoTie">إضافة جولة فاصلة تلقائياً عند التعادل ⚡</span>
+                            <input id="inAutoTiebreaker" type="checkbox">
+                        </div>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hTimerSettings">إعدادات المؤقت التنازلي</div>
+                        <div class="row">
+                            <span class="row-label" id="lblEnableTimer">تفعيل المؤقت عند البدء</span>
+                            <input id="inTimerEnabled" type="checkbox">
+                        </div>
+                        <div class="row">
+                            <span class="row-label"><span id="lblDuration">المدة</span> (<span id="timerSecText">15</span>s):</span>
+                            <input id="inTimerRange" type="range" min="5" max="180" step="5">
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblCustomDur">مدة مخصصة (ثانية):</span>
+                            <input id="inTimerSec" type="number" min="5" max="180" style="width:82px;text-align:center;">
+                        </div>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hOnTimeout">عند انتهاء الوقت</div>
+                        <div class="row">
+                            <span class="row-label" id="lblAutoRandom">اختيار فريق عشوائياً إذا لم يضغط أحد</span>
+                            <input id="inAutoRandom" type="checkbox">
+                        </div>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hDevice">الشاشة والعمل دون إنترنت</div>
+                        <div class="row">
+                            <span class="row-label" id="lblKeepAwake">إبقاء الشاشة مضاءة</span>
+                            <input id="inKeepAwake" type="checkbox">
+                        </div>
+                        <div id="deviceStatus" class="hint-text"></div>
+                    </div>
+                </div>
+
+                <!-- التبويب 3: الأصوات والأنيميشن -->
+                <div id="tabSound" class="tab-panel">
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hSoundVib">الأصوات والاهتزاز</div>
+                        <div class="row">
+                            <span class="row-label" id="lblEnableSound">تشغيل الأصوات</span>
+                            <input id="inSoundEnabled" type="checkbox">
+                        </div>
+                        <div class="row">
+                            <span class="row-label"><span id="lblVolume">مستوى الصوت</span> (<span id="volText">90</span>%):</span>
+                            <input id="inVolume" type="range" min="0" max="100">
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblEnableVib">الاهتزاز عند الضغط</span>
+                            <input id="inVibrate" type="checkbox">
+                        </div>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hTeamTones">نغمات الفرق (10 نغمات)</div>
+                        <div class="row">
+                            <span class="row-label" id="lblTone1">الفريق الأول:</span>
+                            <div style="display:flex;gap:6px;flex:1;justify-content:flex-end;">
+                                <select id="inTone1" style="max-width:140px;"></select>
+                                <button type="button" class="preview-btn" data-preview="1">تجربة</button>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblTone2">الفريق الثاني:</span>
+                            <div style="display:flex;gap:6px;flex:1;justify-content:flex-end;">
+                                <select id="inTone2" style="max-width:140px;"></select>
+                                <button type="button" class="preview-btn" data-preview="2">تجربة</button>
+                            </div>
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblTimerTone">انتهاء المؤقت:</span>
+                            <div style="display:flex;gap:6px;flex:1;justify-content:flex-end;">
+                                <select id="inTimerTone" style="max-width:140px;"></select>
+                                <button type="button" class="preview-btn" id="previewTimerTone">تجربة</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hPostBuzz">شاشة ما بعد الضغط (السرعة والأنيميشن)</div>
+                        <div class="row">
+                            <span class="row-label"><span id="lblRevealSpeed">سرعة الظهور</span> (<span id="speedText">0.65</span>s):</span>
+                            <input id="inOverlaySpeed" type="range" min="0.15" max="1.2" step="0.05">
+                        </div>
+                        <div id="speedChips" class="chips" style="margin-bottom:10px;"></div>
+                        <div class="row-label" id="lblAnimType" style="margin-bottom:4px;">نوع أنيميشن الدخول:</div>
+                        <div id="animChips" class="chips"></div>
+                    </div>
+                </div>
+
+                <!-- التبويب 4: النقاط والقواعد -->
+                <div id="tabPoints" class="tab-panel">
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hExcite">حماس اللعب</div>
+                        <div class="row">
+                            <span class="row-label" id="lblSteal">سرقة النقطة بعد الإجابة الخاطئة</span>
+                            <input id="inSteal" type="checkbox">
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblStealSec">مؤقت السرقة (ثانية):</span>
+                            <input id="inStealSec" type="number" min="3" max="60" style="width:82px;text-align:center;">
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblLastMult">مضاعفة الجولة الأخيرة:</span>
+                            <select id="inLastMult"><option value="1">×1</option><option value="2">×2</option><option value="3">×3</option></select>
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblMultPen">مضاعفة الخصم أيضاً</span>
+                            <input id="inMultPen" type="checkbox">
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblStreakBonus">مكافأة السلسلة (0 = بدون):</span>
+                            <input id="inStreakBonus" type="number" step="0.1" min="0" max="100" style="width:82px;text-align:center;">
+                        </div>
+                        <div class="row">
+                            <span class="row-label" id="lblStreakFrom">تبدأ المكافأة من الفوز رقم:</span>
+                            <input id="inStreakFrom" type="number" min="2" max="20" style="width:82px;text-align:center;">
+                        </div>
+                    </div>
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hPointVal">قيمة النقاط الافتراضية (تدعم الفواصل العشرية)</div>
+                        <div class="row">
+                            <span class="row-label" id="lblPointsPerCorrect">النقاط لكل إجابة صحيحة:</span>
+                            <input id="inStep" type="number" step="0.1" min="0.1" max="1000" style="width:92px;text-align:center;">
+                        </div>
+                        <div id="pointChips" class="chips"></div>
+                    </div>
+
+                    <div class="setting-card">
+                        <div class="setting-heading" id="hRules">القواعد</div>
+                        <div class="row">
+                            <span class="row-label" id="lblDeduct">خصم نقاط عند الإجابة الخاطئة (-X)</span>
+                            <input id="inDeduct" type="checkbox">
+                        </div>
+                        <div id="penaltyConfigBox" style="margin-top:8px;padding-top:8px;border-top:1px dashed rgba(255,255,255,0.12);">
+                            <div class="row">
+                                <span class="row-label" id="lblPenaltyVal">قيمة الخصم (-X):</span>
+                                <input id="inPenaltyVal" type="number" step="0.1" min="0" max="1000" style="width:92px;text-align:center;">
+                            </div>
+                            <div id="penaltyChips" class="chips" style="margin-bottom:8px;"></div>
+                            <div class="row">
+                                <span class="row-label" id="lblAllowNeg">السماح بالنقاط السالبة</span>
+                                <input id="inAllowNegative" type="checkbox">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button id="resetAllBtn" type="button" class="danger-btn">تصفير الكل</button>
+                <button id="saveSettingsBtn" type="button" class="save-btn">حفظ التغييرات</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import {
+            getFirestore, doc, setDoc, getDoc, updateDoc, onSnapshot, runTransaction, serverTimestamp
+        } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        (function () {
+            'use strict';
+
+            const STORAGE_KEY = 'buzzer_app_pro_v8';
+            const appId = typeof __app_id !== 'undefined' ? __app_id : 'quiz-buzzer-default';
+
+            let db = null;
+            let auth = null;
+            let fbUser = null;
+            let fbReady = false;
+            let onlineRole = 'local'; // local | host | guest
+            let currentRoomCode = null;
+            let roomUnsub = null;
+
+            const I18N = {
+                ar: {
+                    stealBadge: 'فرصة سرقة النقطة!', stealMeta: 'أجب قبل انتهاء الوقت', stealFail: 'فشلت السرقة',
+                    historyTitle: 'سجل الجولات', historyEmpty: 'لا توجد جولات بعد',
+                    r_correct: 'صحيحة', r_wrong: 'خاطئة', r_steal: 'سرقة', r_stealfail: 'سرقة فاشلة', r_tie: 'تعادل', r_zero: 'لا إجابة',
+                    themes: 'الثيمات', th_classic: 'أصلي', th_neon: 'نيون ألعاب', th_formal: 'رسمي داكن', th_gold: 'ذهبي كلاسيكي',
+                    device: 'الشاشة والعمل دون إنترنت', keepAwake: 'إبقاء الشاشة مضاءة',
+                    wakeOk: 'منع إطفاء الشاشة مدعوم في هذا المتصفح.', wakeNo: 'هذا المتصفح لا يدعم منع إطفاء الشاشة. زد مدة القفل من إعدادات الهاتف.',
+                    offline: 'يعمل دون إنترنت: كل شيء داخل الملف.', noStore: 'تنبيه: تعذر الحفظ في هذا المتصفح.',
+                    excite: 'حماس اللعب', steal: 'سرقة النقطة بعد الإجابة الخاطئة', stealSec: 'مؤقت السرقة (ثانية):',
+                    lastMult: 'مضاعفة الجولة الأخيرة:', multPen: 'مضاعفة الخصم أيضاً', streakBonus: 'مكافأة السلسلة (0 = بدون):', streakFrom: 'تبدأ المكافأة من الفوز رقم:',
+                    title: 'جرس المسابقات الاحترافي', total: 'المجموع', pressStartHint: 'اضغط ابدأ للبدء', pressFastHint: 'اضغط بسرعة!',
+                    pressedFirstHint: 'ضغط أولاً!', lockedHint: 'مغلق', btnRound: 'جولة', start: 'ابدأ', round: 'جولة',
+                    tiebreakerRound: 'جولة فاصلة ⚡', firstBuzzed: 'أول من ضغط!', responseTime: 'وقت الاستجابة:', sec: 'ثانية',
+                    correct: 'صحيحة', wrong: 'إجابة خاطئة', passTurn: 'نقل الدور', ignore: 'جولة جديدة',
+                    randomTurnBadge: 'انتهى الوقت — اختيار عشوائي!', passedTurnBadge: 'نُقل الدور!', answerNowNoTimer: 'أجب الآن (بدون عداد وقت)',
+                    noAnswerNext: 'لا يوجد جواب ← التالي', noAnswerZero: 'لا يوجد جواب (0)', zeroBoth: '0 نقطة للفريقين!',
+                    tieAdded: 'تعادل! تمت إضافة جولة فاصلة ⚡', champLabel: 'بطل المسابقة النهائي!', roundsPlayed: 'عدد الجولات الملعوبة:',
+                    newMatch: 'مباراة جديدة', close: 'إغلاق', settingsTitle: 'إعدادات المسابقة',
+                    tabTeams: 'الفرق والمظهر', tabRounds: 'المؤقت والجولات', tabSound: 'الأصوات والأنيميشن', tabPoints: 'النقاط والقواعد',
+                    team1Heading: 'الفريق الأول', team2Heading: 'الفريق الثاني', name: 'الاسم:', color: 'اللون:',
+                    btnShapeDir: 'شكل الأزرار والاتجاه', rotateTop: 'تدوير الفريق الأول 180° (وجهاً لوجه)',
+                    roundsTie: 'عدد الجولات وكسر التعادل', totalRounds: 'إجمالي الجولات (0 = مفتوح):', autoTie: 'إضافة جولة فاصلة تلقائياً عند التعادل ⚡',
+                    timerSettings: 'إعدادات المؤقت التنازلي', enableTimer: 'تفعيل المؤقت عند البدء', duration: 'المدة', customDuration: 'مدة مخصصة (ثانية):',
+                    onTimeout: 'عند انتهاء الوقت', autoRandom: 'اختيار فريق عشوائياً إذا لم يضغط أحد',
+                    soundVib: 'الأصوات والاهتزاز', enableSound: 'تشغيل الأصوات', volume: 'مستوى الصوت', enableVib: 'الاهتزاز عند الضغط',
+                    teamTones: 'نغمات الفرق (10 نغمات)', timerEnd: 'انتهاء المؤقت:', preview: 'تجربة',
+                    postBuzz: 'شاشة ما بعد الضغط (السرعة والأنيميشن)', revealSpeed: 'سرعة الظهور', animType: 'نوع أنيميشن الدخول:',
+                    pointValHeading: 'قيمة النقاط الافتراضية (تدعم الفواصل العشرية)', pointsPerCorrect: 'النقاط لكل إجابة صحيحة:',
+                    rulesHeading: 'القواعد', deductWrong: 'خصم نقاط عند الإجابة الخاطئة (-X)', penaltyVal: 'قيمة الخصم (-X):',
+                    sameAsStep: 'نفس قيمة السؤال', allowNeg: 'السماح بالنقاط السالبة', resetAll: 'تصفير الكل', save: 'حفظ التغييرات',
+                    open: 'مفتوح', fast: 'سريع', medium: 'متوسط', slow: 'بطيء'
+                },
+                fr: {
+                    stealBadge: 'Vol de point !', stealMeta: 'Répondez avant la fin du temps', stealFail: 'Vol raté',
+                    historyTitle: 'Historique des manches', historyEmpty: 'Aucune manche',
+                    r_correct: 'Correct', r_wrong: 'Faux', r_steal: 'Vol', r_stealfail: 'Vol raté', r_tie: 'Égalité', r_zero: 'Sans réponse',
+                    themes: 'Thèmes', th_classic: 'Original', th_neon: 'Néon', th_formal: 'Sombre sobre', th_gold: 'Or classique',
+                    device: 'Écran et hors ligne', keepAwake: 'Garder l’écran allumé',
+                    wakeOk: 'Ce navigateur sait garder l’écran allumé.', wakeNo: 'Non pris en charge ici : allongez la mise en veille du téléphone.',
+                    offline: 'Fonctionne hors ligne : tout est dans le fichier.', noStore: 'Attention : sauvegarde impossible dans ce navigateur.',
+                    excite: 'Ambiance de jeu', steal: 'Vol de point après une erreur', stealSec: 'Chrono du vol (s) :',
+                    lastMult: 'Multiplicateur dernière manche :', multPen: 'Multiplier aussi la pénalité', streakBonus: 'Bonus de série (0 = aucun) :', streakFrom: 'Bonus à partir de la victoire n° :',
+                    title: 'Buzzer de Quiz Pro', total: 'Total', pressStartHint: 'Appuyez sur GO', pressFastHint: 'Appuyez vite !',
+                    pressedFirstHint: 'A buzzé en 1er !', lockedHint: 'Bloqué', btnRound: 'Manche', start: 'GO', round: 'Manche',
+                    tiebreakerRound: 'Prolongation ⚡', firstBuzzed: 'Premier à buzzer !', responseTime: 'Temps de réaction :', sec: 's',
+                    correct: 'Correct', wrong: 'Faux', passTurn: 'Passer', ignore: 'Nouvelle manche',
+                    randomTurnBadge: 'Temps écoulé — Tirage au sort !', passedTurnBadge: 'Tour transféré !', answerNowNoTimer: 'Répondez maintenant (sans chrono)',
+                    noAnswerNext: 'Pas de réponse ← Suivant', noAnswerZero: 'Pas de réponse (0)', zeroBoth: '0 point pour les deux équipes !',
+                    tieAdded: 'Égalité ! Manche supplémentaire ⚡', champLabel: 'Champion de la partie !', roundsPlayed: 'Manches jouées :',
+                    newMatch: 'Nouvelle partie', close: 'Fermer', settingsTitle: 'Paramètres',
+                    tabTeams: 'Équipes', tabRounds: 'Chrono & Manches', tabSound: 'Sons & Anim', tabPoints: 'Points & Règles',
+                    team1Heading: 'Équipe 1', team2Heading: 'Équipe 2', name: 'Nom :', color: 'Couleur :',
+                    btnShapeDir: 'Forme & Orientation', rotateTop: 'Retourner l’équipe 1 à 180°',
+                    roundsTie: 'Nombre de manches', totalRounds: 'Total (0 = infini) :', autoTie: 'Prolongation auto si égalité ⚡',
+                    timerSettings: 'Compte à rebours', enableTimer: 'Activer le chrono', duration: 'Durée', customDuration: 'Durée perso (s) :',
+                    onTimeout: 'Fin du temps', autoRandom: 'Tirage au sort si personne ne buzze',
+                    soundVib: 'Audio & Vibration', enableSound: 'Activer les sons', volume: 'Volume', enableVib: 'Vibrer au clic',
+                    teamTones: 'Sons des équipes (10)', timerEnd: 'Fin du chrono :', preview: 'Tester',
+                    postBuzz: 'Écran après buzz (Vitesse & Anim)', revealSpeed: 'Vitesse', animType: 'Type d’animation :',
+                    pointValHeading: 'Points par défaut (décimaux supportés)', pointsPerCorrect: 'Points par bonne réponse :',
+                    rulesHeading: 'Règles', deductWrong: 'Retirer des points si faux (-X)', penaltyVal: 'Pénalité (-X) :',
+                    sameAsStep: 'Même valeur', allowNeg: 'Autoriser scores négatifs', resetAll: 'Réinitialiser', save: 'Enregistrer',
+                    open: 'Infini', fast: 'Rapide', medium: 'Moyen', slow: 'Lent'
+                },
+                en: {
+                    stealBadge: 'Steal chance!', stealMeta: 'Answer before time runs out', stealFail: 'Steal failed',
+                    historyTitle: 'Match History', historyEmpty: 'No rounds yet',
+                    r_correct: 'Correct', r_wrong: 'Wrong', r_steal: 'Steal', r_stealfail: 'Failed steal', r_tie: 'Tie', r_zero: 'No answer',
+                    themes: 'Themes', th_classic: 'Original', th_neon: 'Neon', th_formal: 'Formal dark', th_gold: 'Classic gold',
+                    device: 'Screen & offline', keepAwake: 'Keep screen awake',
+                    wakeOk: 'This browser can keep the screen awake.', wakeNo: 'Not supported here: raise the phone’s auto-lock time.',
+                    offline: 'Works offline: everything is in this file.', noStore: 'Warning: this browser cannot save data.',
+                    excite: 'Game excitement', steal: 'Steal after a wrong answer', stealSec: 'Steal timer (seconds):',
+                    lastMult: 'Last round multiplier:', multPen: 'Multiply the penalty too', streakBonus: 'Streak bonus (0 = off):', streakFrom: 'Bonus starts at win no.:',
+                    title: 'Pro Quiz Buzzer', total: 'Total', pressStartHint: 'Tap Start to begin', pressFastHint: 'Buzz fast!',
+                    pressedFirstHint: 'Buzzed first!', lockedHint: 'Locked', btnRound: 'Round', start: 'START', round: 'Round',
+                    tiebreakerRound: 'Tie-Breaker ⚡', firstBuzzed: 'Buzzed First!', responseTime: 'Response time:', sec: 's',
+                    correct: 'Correct', wrong: 'Wrong', passTurn: 'Pass Turn', ignore: 'New Round',
+                    randomTurnBadge: 'Time Up — Random Pick!', passedTurnBadge: 'Turn Passed!', answerNowNoTimer: 'Answer now (no timer)',
+                    noAnswerNext: 'No answer ← Next', noAnswerZero: 'No answer (0)', zeroBoth: '0 points for both teams!',
+                    tieAdded: 'Tie! Extra round added ⚡', champLabel: 'Grand Champion!', roundsPlayed: 'Rounds played:',
+                    newMatch: 'New Match', close: 'Close', settingsTitle: 'Settings',
+                    tabTeams: 'Teams & Look', tabRounds: 'Timer & Rounds', tabSound: 'Audio & Anim', tabPoints: 'Points & Rules',
+                    team1Heading: 'Team 1', team2Heading: 'Team 2', name: 'Name:', color: 'Color:',
+                    btnShapeDir: 'Button Shape & Flip', rotateTop: 'Flip Team 1 180° (face-to-face)',
+                    roundsTie: 'Match Rounds & Tie-Breaker', totalRounds: 'Total Rounds (0 = endless):', autoTie: 'Auto add tie-breaker round on tie ⚡',
+                    timerSettings: 'Countdown Timer', enableTimer: 'Enable timer on Start', duration: 'Duration', customDuration: 'Custom (seconds):',
+                    onTimeout: 'On Time Expiry', autoRandom: 'Pick random team if nobody buzzes',
+                    soundVib: 'Sound & Vibration', enableSound: 'Enable sound', volume: 'Volume', enableVib: 'Vibrate on buzz',
+                    teamTones: 'Team Tones (10 tones)', timerEnd: 'Timer End:', preview: 'Test',
+                    postBuzz: 'Post-Buzz Screen (Speed & Anim)', revealSpeed: 'Reveal Speed', animType: 'Entrance Animation:',
+                    pointValHeading: 'Default Points (decimals supported)', pointsPerCorrect: 'Points per correct answer:',
+                    rulesHeading: 'Rules', deductWrong: 'Deduct points on wrong answer (-X)', penaltyVal: 'Penalty value (-X):',
+                    sameAsStep: 'Same as question', allowNeg: 'Allow negative scores', resetAll: 'Reset All', save: 'Save Changes',
+                    open: 'Endless', fast: 'Fast', medium: 'Medium', slow: 'Slow'
+                }
+            };
+
+            const BUZZER_TONES = [
+                { id: 'classic', name: 'كلاسيكي' }, { id: 'sports', name: 'جرس رياضي' }, { id: 'laser', name: 'ليزر' },
+                { id: 'horn', name: 'بوق' }, { id: 'chime', name: 'نغمة سريعة' }, { id: 'whistle', name: 'صفارة' },
+                { id: 'metal', name: 'أجراس معدنية' }, { id: 'digital', name: 'تنبيه إلكتروني' }, { id: 'deep', name: 'رنين عميق' }, { id: 'victory', name: 'نغمة نصر' }
+            ];
+            const TIMER_TONES = [
+                { id: 't_alarm', name: 'منبه كلاسيكي' }, { id: 't_buzzer', name: 'جرس نهاية الوقت' }, { id: 't_siren', name: 'صفارة إنذار' },
+                { id: 't_gong', name: 'جرس صيني عميق' }, { id: 't_double', name: 'رنين مزدوج' }, { id: 't_beep', name: 'تنبيه رقمي سريع' }
+            ];
+            const POINT_PRESETS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 5, 10];
+            const PENALTY_PRESETS = [0.5, 1, 1.5, 2, 2.5, 3, 5];
+            const ROUND_PRESETS = [{ val: 0, labelKey: 'open' }, { val: 3, label: '3' }, { val: 5, label: '5' }, { val: 7, label: '7' }, { val: 10, label: '10' }];
+            const SPEED_PRESETS = [{ val: 0.25, labelKey: 'fast' }, { val: 0.65, labelKey: 'medium' }, { val: 1.15, labelKey: 'slow' }];
+            const ANIM_STYLES = [{ id: 'anim-bounce', name: 'ارتداد سينمائي' }, { id: 'anim-zoom', name: 'انفجار ضوئي وتكبير' }, { id: 'anim-flip', name: 'انقلاب ثلاثي الأبعاد' }, { id: 'anim-slide', name: 'انزلاق درامي' }];
+            const SHAPES = [{ id: 'shape-fullscreen', name: 'ملء الشاشة' }, { id: 'shape-circle', name: 'دائري كبير' }, { id: 'shape-rounded', name: 'زوايا ناعمة' }, { id: 'shape-square', name: 'مربع' }];
+            const THEMES = [{ id: 'classic', c1: '#0284c7', c2: '#e11d48' }, { id: 'neon', c1: '#0e7490', c2: '#be185d' }, { id: 'formal', c1: '#1e40af', c2: '#991b1b' }, { id: 'gold', c1: '#92400e', c2: '#1f2937' }];
+
+            const defaults = {
+                lang: 'ar', soundEnabled: true, volume: 90, vibrate: true, rotateTop: false,
+                pointStep: 1, deductWrong: false, penaltyValue: 1, penaltySameAsStep: true, allowNegative: true,
+                shape: 'shape-fullscreen', timerEnabled: true, timerSeconds: 15, timerTone: 't_alarm', autoRandomOnTimeout: true,
+                totalRounds: 0, autoTiebreaker: true, overlaySpeed: 0.65, overlayAnim: 'anim-bounce', round: 1,
+                theme: 'classic', keepAwake: true, stealMode: true, stealSeconds: 5, lastRoundMult: 1, multPenalty: false,
+                streakBonus: 0, streakFrom: 3, manualMult: 1, tiebreaker: false, history: [],
+                teams: {
+                    1: { name: 'الفريق الأول', color: '#0284c7', score: 0, streak: 0, tone: 'classic' },
+                    2: { name: 'الفريق الثاني', color: '#e11d48', score: 0, streak: 0, tone: 'horn' }
+                }
+            };
+
+            const $ = (id) => document.getElementById(id);
+            const cleanNum = (v) => Math.round(Number(v) * 1000) / 1000;
+            function normalizeDigits(str) {
+                const map = { '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9','۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9' };
+                return String(str || '').replace(/[٠-٩۰-۹]/g, ch => map[ch] || ch).replace(/\D/g, '').trim();
+            }
+
+            function loadState() {
+                const base = JSON.parse(JSON.stringify(defaults));
+                try {
+                    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+                    if (!parsed || typeof parsed !== 'object') return base;
+                    const st = { ...base, ...parsed };
+                    [1, 2].forEach((n) => {
+                        const tm = { ...base.teams[n], ...(parsed.teams && parsed.teams[n]) };
+                        tm.score = Number(tm.score) || 0; tm.streak = Number(tm.streak) || 0;
+                        base.teams[n] = tm;
+                    });
+                    st.teams = base.teams;
+                    if (!Array.isArray(st.history)) st.history = [];
+                    st.round = Math.max(1, parseInt(st.round, 10) || 1);
+                    return st;
+                } catch (e) { return base; }
+            }
+
+            let state = loadState();
+            let roundActive = false;
+            let isLocked = true;
+            let winnerTeam = null;
+            let turnMode = 'normal';
+            let isTiebreakerRound = !!state.tiebreaker;
+            let storageFailed = false;
+            let lastElapsed = null;
+            let pendingTimeout = null;
+            let rouletteInterval = null;
+            let stealInterval = null;
+            let overlayOpenedAt = 0;
+            let roundStartPerf = 0;
+            let timerInterval = null;
+            let timeLeft = state.timerSeconds;
+            let lastScoreAction = null;
+            let audioCtx = null;
+            let confettiRaf = null;
+
+            function t(key) {
+                const dict = I18N[state.lang] || I18N.ar;
+                return dict[key] || I18N.ar[key] || key;
+            }
+
+            function saveState() {
+                try { state.tiebreaker = isTiebreakerRound; localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+                catch (e) { storageFailed = true; }
+            }
+
+            // ---- Firebase Firestore ----
+            function setConnBadge(cls, text) {
+                const el = $('connBadge');
+                el.className = 'conn-badge' + (cls ? ' ' + cls : '');
+                el.textContent = text;
+            }
+
+            async function initFirebase() {
+                if (fbReady && fbUser && db) {
+                    setConnBadge('ok', 'متصل بالخادم الفوري ✓');
+                    return true;
+                }
+                setConnBadge('', 'جاري الاتصال...');
+                try {
+                    if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+                        setConnBadge('err', 'الاتصال السحابي غير متوفر - وضع محلي');
+                        return false;
+                    }
+                    const cfg = JSON.parse(__firebase_config);
+                    const app = initializeApp(cfg);
+                    db = getFirestore(app);
+                    auth = getAuth(app);
+                    if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                        const cred = await signInWithCustomToken(auth, __initial_auth_token);
+                        fbUser = cred.user;
+                    } else {
+                        const cred = await signInAnonymously(auth);
+                        fbUser = cred.user;
+                    }
+                    fbReady = !!(fbUser && db);
+                    setConnBadge(fbReady ? 'ok' : 'err', fbReady ? 'متصل بالخادم الفوري ✓' : 'الاتصال السحابي غير متوفر - وضع محلي');
+                    return fbReady;
+                } catch (err) {
+                    console.error('Firebase init error:', err);
+                    setConnBadge('err', 'الاتصال السحابي غير متوفر - وضع محلي');
+                    return false;
+                }
+            }
+
+            function roomDocRef(code) {
+                return doc(db, 'artifacts', appId, 'public', 'data', 'buzzer_rooms', String(code));
+            }
+
+            function detachRoom() {
+                if (roomUnsub) { try { roomUnsub(); } catch (e) {} roomUnsub = null; }
+            }
+
+            function syncHostDoc(extra) {
+                if (onlineRole !== 'host' || !fbReady || !currentRoomCode) return;
+                const payload = {
+                    team1Name: state.teams[1].name,
+                    team2Name: state.teams[2].name,
+                    team1Color: state.teams[1].color,
+                    team2Color: state.teams[2].color,
+                    score1: cleanNum(state.teams[1].score),
+                    score2: cleanNum(state.teams[2].score),
+                    round: state.round,
+                    totalRounds: state.totalRounds,
+                    ...(extra || {})
+                };
+                updateDoc(roomDocRef(currentRoomCode), payload).catch(() => {});
+            }
+
+            function attachRoomListener(code) {
+                detachRoom();
+                roomUnsub = onSnapshot(roomDocRef(code), (snap) => {
+                    if (!snap.exists()) return;
+                    const d = snap.data();
+                    state.teams[1].name = d.team1Name || state.teams[1].name;
+                    state.teams[2].name = d.team2Name || state.teams[2].name;
+                    state.teams[1].color = d.team1Color || state.teams[1].color;
+                    state.teams[2].color = d.team2Color || state.teams[2].color;
+                    state.teams[1].score = cleanNum(d.score1 ?? 0);
+                    state.teams[2].score = cleanNum(d.score2 ?? 0);
+                    state.round = d.round || state.round;
+                    state.totalRounds = d.totalRounds ?? state.totalRounds;
+
+                    const st = d.status || 'standby';
+                    if (st === 'standby') {
+                        if (roundActive || !isLocked) {
+                            roundActive = false; isLocked = true; winnerTeam = null;
+                            stopTimer(); clearPending();
+                            $('buzzer1').disabled = true; $('buzzer2').disabled = true;
+                            $('buzzer1').className = 'buzzer-btn standby'; $('buzzer2').className = 'buzzer-btn standby';
+                            $('hint1').textContent = t('pressStartHint'); $('hint2').textContent = t('pressStartHint');
+                            $('winnerOverlay').classList.remove('show');
+                            $('startOverlay').classList.toggle('show', onlineRole === 'host');
+                        }
+                    } else if (st === 'active') {
+                        if (!roundActive) {
+                            roundActive = true; isLocked = false; winnerTeam = null;
+                            roundStartPerf = performance.now();
+                            $('startOverlay').classList.remove('show');
+                            $('winnerOverlay').classList.remove('show');
+                            $('buzzer1').disabled = false; $('buzzer2').disabled = false;
+                            $('buzzer1').className = 'buzzer-btn'; $('buzzer2').className = 'buzzer-btn';
+                            $('hint1').textContent = t('pressFastHint'); $('hint2').textContent = t('pressFastHint');
+                            if (onlineRole === 'host') startTimer();
+                        }
+                    } else if (st === 'buzzed' && d.winnerTeam) {
+                        if (winnerTeam !== d.winnerTeam || !$('winnerOverlay').classList.contains('show')) {
+                            stopTimer();
+                            isLocked = true; roundActive = false;
+                            winnerTeam = d.winnerTeam;
+                            const other = winnerTeam === 1 ? 2 : 1;
+                            $('startOverlay').classList.remove('show');
+                            $('buzzer1').disabled = true; $('buzzer2').disabled = true;
+                            $('buzzer' + winnerTeam).className = 'buzzer-btn winner-active';
+                            $('buzzer' + other).className = 'buzzer-btn locked';
+                            $('hint' + winnerTeam).textContent = t('pressedFirstHint');
+                            $('hint' + other).textContent = t('lockedHint');
+                            const wt = state.teams[winnerTeam];
+                            applyOverlayStyle(wt.color);
+                            playTone(wt.tone, false);
+                            vibrate([80, 40, 80]);
+                            flash(wt.color);
+                            $('winnerBadge').textContent = t('firstBuzzed');
+                            $('winnerTitle').textContent = wt.name;
+                            $('winnerMeta').textContent = d.elapsed ? (t('responseTime') + ' ' + d.elapsed + ' ' + t('sec')) : t('pressedFirstHint');
+                            const pen = cleanNum(getActivePenalty() * (state.multPenalty ? getMult() : 1));
+                            $('btnCorrect').textContent = t('correct') + ' (+' + getCorrectPoints(winnerTeam) + ')';
+                            $('btnWrong').className = 'action-btn btn-wrong';
+                            $('btnWrong').textContent = state.deductWrong ? (t('wrong') + ' (-' + pen + ')') : t('wrong');
+                            showOverlay();
+                        }
+                    }
+                    render();
+                }, (err) => {
+                    console.error('onSnapshot error:', err);
+                    $('roomStatusMsg').textContent = 'انقطع الاتصال بالغرفة: ' + (err?.message || 'خطأ');
+                });
+            }
+
+            // ---- الصوت والاهتزاز ----
+            function getCtx() {
+                try {
+                    if (!audioCtx) {
+                        const Ctx = window.AudioContext || window.webkitAudioContext;
+                        if (Ctx) audioCtx = new Ctx();
+                    }
+                    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+                    return audioCtx;
+                } catch (e) { return null; }
+            }
+            function vibrate(pattern) {
+                if (!state.vibrate) return;
+                try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {}
+            }
+            function getActivePenalty() {
+                return state.penaltySameAsStep ? cleanNum(state.pointStep) : cleanNum(state.penaltyValue);
+            }
+
+            function applyLanguageUI() {
+                const isAr = state.lang === 'ar';
+                document.documentElement.lang = state.lang;
+                document.documentElement.dir = isAr ? 'rtl' : 'ltr';
+                document.title = t('title');
+                document.querySelectorAll('.score-caption').forEach((el) => { el.textContent = t('total'); });
+                $('barNextLabel').textContent = t('btnRound');
+                $('startRoundMain').textContent = t('start');
+                $('btnPassTurn').textContent = t('passTurn');
+                [['historyTitle','historyTitle'],['hThemes','themes'],['hDevice','device'],['lblKeepAwake','keepAwake'],['hExcite','excite'],['lblSteal','steal'],['lblStealSec','stealSec'],['lblLastMult','lastMult'],['lblMultPen','multPen'],['lblStreakBonus','streakBonus'],['lblStreakFrom','streakFrom']]
+                    .forEach(([id, key]) => { $(id).textContent = t(key); });
+                $('btnIgnore').textContent = t('ignore');
+                $('newMatchBtn').textContent = t('newMatch');
+                $('closeChampBtn').textContent = t('close');
+                $('champLabel').textContent = t('champLabel');
+                $('settingsTitle').textContent = t('settingsTitle');
+                $('tabBtnTeams').textContent = t('tabTeams');
+                $('tabBtnRounds').textContent = t('tabRounds');
+                $('tabBtnSound').textContent = t('tabSound');
+                $('tabBtnPoints').textContent = t('tabPoints');
+                $('hTeam1').textContent = t('team1Heading');
+                $('hTeam2').textContent = t('team2Heading');
+                $('lblName1').textContent = t('name'); $('lblName2').textContent = t('name');
+                $('lblColor1').textContent = t('color'); $('lblColor2').textContent = t('color');
+                $('hShapeDir').textContent = t('btnShapeDir'); $('lblRotate').textContent = t('rotateTop');
+                $('hRoundsTie').textContent = t('roundsTie'); $('lblTotalRounds').textContent = t('totalRounds'); $('lblAutoTie').textContent = t('autoTie');
+                $('hTimerSettings').textContent = t('timerSettings'); $('lblEnableTimer').textContent = t('enableTimer');
+                $('lblDuration').textContent = t('duration'); $('lblCustomDur').textContent = t('customDuration');
+                $('hOnTimeout').textContent = t('onTimeout'); $('lblAutoRandom').textContent = t('autoRandom');
+                $('hSoundVib').textContent = t('soundVib'); $('lblEnableSound').textContent = t('enableSound');
+                $('lblVolume').textContent = t('volume'); $('lblEnableVib').textContent = t('enableVib');
+                $('hTeamTones').textContent = t('teamTones');
+                $('lblTone1').textContent = t('team1Heading') + ':'; $('lblTone2').textContent = t('team2Heading') + ':'; $('lblTimerTone').textContent = t('timerEnd');
+                $('hPostBuzz').textContent = t('postBuzz'); $('lblRevealSpeed').textContent = t('revealSpeed'); $('lblAnimType').textContent = t('animType');
+                $('hPointVal').textContent = t('pointValHeading'); $('lblPointsPerCorrect').textContent = t('pointsPerCorrect');
+                $('hRules').textContent = t('rulesHeading'); $('lblDeduct').textContent = t('deductWrong');
+                $('lblPenaltyVal').textContent = t('penaltyVal'); $('lblAllowNeg').textContent = t('allowNeg');
+                $('resetAllBtn').textContent = t('resetAll'); $('saveSettingsBtn').textContent = t('save');
+                document.querySelectorAll('.preview-btn').forEach((b) => { b.textContent = t('preview'); });
+            }
+
+            function playTone(toneId, force) {
+                if (!force && !state.soundEnabled) return;
+                const ctx = getCtx();
+                if (!ctx) return;
+                const vol = Math.max(0.05, state.volume / 100);
+                const now = ctx.currentTime;
+                const tone = (freq, type, start, dur, gainVal, endFreq) => {
+                    const o = ctx.createOscillator(); const g = ctx.createGain();
+                    o.type = type; o.frequency.setValueAtTime(freq, now + start);
+                    if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, now + start + dur);
+                    g.gain.setValueAtTime(gainVal * vol, now + start);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+                    o.connect(g); g.connect(ctx.destination);
+                    o.start(now + start); o.stop(now + start + dur + 0.02);
+                };
+                try {
+                    switch (toneId) {
+                        case 'classic': tone(523.25,'triangle',0,0.35,0.45); tone(659.25,'triangle',0.04,0.35,0.4); tone(783.99,'triangle',0.08,0.42,0.4); break;
+                        case 'sports': tone(190,'sawtooth',0,0.45,0.35); tone(240,'square',0,0.45,0.2); break;
+                        case 'laser': tone(1250,'sawtooth',0,0.28,0.32,150); break;
+                        case 'horn': tone(220,'sawtooth',0,0.45,0.28); tone(277.18,'sawtooth',0,0.45,0.26); break;
+                        case 'chime': tone(880,'sine',0,0.25,0.45); tone(1174.66,'sine',0.07,0.3,0.45); break;
+                        case 'whistle': tone(2100,'sine',0,0.32,0.32,2650); break;
+                        case 'metal': tone(980,'triangle',0,0.48,0.38); tone(1470,'sine',0,0.42,0.25); break;
+                        case 'digital': tone(700,'square',0,0.08,0.22); tone(1050,'square',0.09,0.14,0.24); break;
+                        case 'deep': tone(130.81,'triangle',0,0.58,0.55); tone(196,'sine',0,0.52,0.4); break;
+                        case 'victory': tone(523.25,'triangle',0,0.16,0.38); tone(659.25,'triangle',0.1,0.16,0.38); tone(783.99,'triangle',0.2,0.18,0.38); tone(1046.5,'triangle',0.3,0.42,0.42); break;
+                        case 't_alarm': for (let i = 0; i < 3; i++) tone(880,'square',i*0.18,0.12,0.26); break;
+                        case 't_buzzer': tone(150,'sawtooth',0,0.65,0.38); break;
+                        case 't_siren': tone(600,'sine',0,0.25,0.35,1200); tone(1200,'sine',0.25,0.25,0.35,600); break;
+                        case 't_gong': tone(110,'triangle',0,1.0,0.55,92); tone(165,'sine',0,0.85,0.35); break;
+                        case 't_double': tone(784,'triangle',0,0.18,0.4); tone(784,'triangle',0.22,0.22,0.4); break;
+                        case 't_beep': for (let i = 0; i < 4; i++) tone(1350,'sine',i*0.1,0.06,0.3); break;
+                        case 'error': tone(260,'sawtooth',0,0.14,0.25,180); tone(190,'sawtooth',0.1,0.18,0.22,130); break;
+                    }
+                } catch (e) {}
+            }
+
+            function isLastRound() { return state.totalRounds > 0 && state.round >= state.totalRounds; }
+            function getMult() { return Math.max(Number(state.manualMult) || 1, isLastRound() ? (Number(state.lastRoundMult) || 1) : 1); }
+            function getCorrectPoints(teamNum) {
+                const streak = state.teams[teamNum].streak + 1;
+                const bonus = state.streakBonus > 0 && streak >= state.streakFrom ? state.streakBonus : 0;
+                return cleanNum(state.pointStep * getMult() + bonus);
+            }
+
+            function takeSnapshot() {
+                lastScoreAction = { teams: [1, 2].map((n) => ({ score: state.teams[n].score, streak: state.teams[n].streak })), history: state.history.slice() };
+            }
+            function addHistory(team, result, points, time) {
+                state.history.push({ round: state.round, team, result, points: points || 0, time: time || null });
+                if (state.history.length > 200) state.history.shift();
+            }
+
+            function renderHistory() {
+                const list = $('historyList'); list.textContent = '';
+                const add = (parent, cls, text) => { const el = document.createElement('div'); el.className = cls; el.textContent = text; parent.appendChild(el); return el; };
+                if (!state.history.length) add(list, 'hint-text', t('historyEmpty'));
+                state.history.slice().reverse().forEach((h) => {
+                    const item = add(list, 'h-item', '');
+                    const tm = state.teams[h.team];
+                    if (tm) item.style.borderInlineStartColor = tm.color;
+                    add(item, 'h-round', '#' + h.round);
+                    const main = add(item, 'h-main', '');
+                    add(main, 'h-team', tm ? tm.name : '—');
+                    add(main, 'h-sub', t('r_' + h.result) + (h.time ? ' · ' + h.time + ' ' + t('sec') : ''));
+                    add(item, 'h-pts', (h.points > 0 ? '+' : '') + h.points);
+                });
+            }
+
+            let noiseBuffer = null;
+            function playSfx(name) {
+                if (!state.soundEnabled) return;
+                const ctx = getCtx(); if (!ctx) return;
+                try {
+                    if (!noiseBuffer) {
+                        noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+                        const d = noiseBuffer.getChannelData(0);
+                        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+                    }
+                    const vol = state.volume / 100; const now = ctx.currentTime;
+                    const hit = (start, dur, gain, freq, type) => {
+                        const src = ctx.createBufferSource(); const f = ctx.createBiquadFilter(); const g = ctx.createGain();
+                        src.buffer = noiseBuffer; f.type = type; f.frequency.value = freq;
+                        g.gain.setValueAtTime(Math.max(0.001, gain * vol), now + start);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + start + dur);
+                        src.connect(f); f.connect(g); g.connect(ctx.destination);
+                        src.start(now + start, Math.random() * 0.5); src.stop(now + start + dur);
+                    };
+                    if (name === 'applause') {
+                        for (let i = 0; i < 90; i++) hit(Math.random() * 1.6, 0.06, 0.25 + Math.random() * 0.3, 1200 + Math.random() * 1800, 'bandpass');
+                    } else if (name === 'drum') {
+                        for (let i = 0; i < 32; i++) hit(i * 0.045, 0.07, 0.25 + i * 0.015, 280, 'lowpass');
+                        hit(1.5, 0.5, 1, 5000, 'highpass');
+                    } else {
+                        [110, 116].forEach((fr) => {
+                            const o = ctx.createOscillator(); const g = ctx.createGain();
+                            o.type = 'sawtooth'; o.frequency.value = fr;
+                            g.gain.setValueAtTime(Math.max(0.001, 0.35 * vol), now);
+                            g.gain.setValueAtTime(Math.max(0.001, 0.35 * vol), now + 0.5);
+                            g.gain.exponentialRampToValueAtTime(0.001, now + 0.65);
+                            o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now + 0.7);
+                        });
+                    }
+                } catch (e) {}
+            }
+
+            let wakeLock = null, wakePending = false;
+            async function requestWake() {
+                if (!state.keepAwake || !('wakeLock' in navigator) || wakeLock || wakePending || document.visibilityState !== 'visible') return;
+                wakePending = true;
+                try {
+                    const lock = await navigator.wakeLock.request('screen');
+                    wakeLock = lock;
+                    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+                    if (!state.keepAwake) releaseWake();
+                } catch (e) {}
+                wakePending = false;
+            }
+            function releaseWake() { if (wakeLock) wakeLock.release().catch(() => {}); wakeLock = null; }
+            document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') requestWake(); });
+            document.addEventListener('pointerup', requestWake);
+            window.addEventListener('pagehide', releaseWake);
+
+            function clearPending() {
+                clearTimeout(pendingTimeout); clearInterval(rouletteInterval); clearInterval(stealInterval); stealInterval = null;
+                $('zeroToast').classList.remove('show', 'tiebreaker');
+                $('buzzer1').classList.remove('roulette-flash'); $('buzzer2').classList.remove('roulette-flash');
+                $('stealCount').classList.remove('show');
+            }
+            function showOverlay() { overlayOpenedAt = performance.now(); requestAnimationFrame(() => $('winnerOverlay').classList.add('show')); }
+            function tooSoon() { return performance.now() - overlayOpenedAt < 350; }
+
+            function openSteal(teamNum) {
+                clearPending();
+                openRandomTurnOverlay(teamNum, 'steal');
+                const box = $('stealCount');
+                const end = Date.now() + state.stealSeconds * 1000;
+                box.textContent = state.stealSeconds; box.classList.add('show');
+                stealInterval = setInterval(() => {
+                    const left = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+                    box.textContent = left;
+                    if (left <= 0) { playTone(state.timerTone, false); vibrate([120, 60, 180]); failSteal(); }
+                }, 100);
+            }
+            function failSteal() {
+                if (turnMode !== 'steal' || !winnerTeam) return;
+                takeSnapshot(); addHistory(winnerTeam, 'stealfail', 0);
+                state.teams[winnerTeam].streak = 0; saveState(); finishTurn();
+            }
+            function finishTurn() { winnerTeam = null; clearPending(); $('winnerOverlay').classList.remove('show'); checkEndOfRound(); }
+
+            function formatTime(sec) {
+                const s = Math.max(0, Math.ceil(sec));
+                const mm = Math.floor(s / 60); const ss = s % 60;
+                return (mm < 10 ? '0' : '') + mm + ':' + (ss < 10 ? '0' : '') + ss;
+            }
+            function updateTimerUI() {
+                const pill = $('timerPill'); const txt = $('timerText'); const bar = $('timerMiniBar');
+                if (!state.timerEnabled) { pill.classList.add('off'); pill.classList.remove('danger'); txt.textContent = '--:--'; bar.style.width = '0%'; return; }
+                pill.classList.remove('off'); txt.textContent = formatTime(timeLeft);
+                bar.style.width = Math.max(0, Math.min(100, (timeLeft / state.timerSeconds) * 100)) + '%';
+                pill.classList.toggle('danger', roundActive && timeLeft <= 5 && timeLeft > 0);
+            }
+            function stopTimer() { if (timerInterval) { clearInterval(timerInterval); timerInterval = null; } }
+            function startTimer() {
+                stopTimer(); if (!state.timerEnabled) { updateTimerUI(); return; }
+                timeLeft = state.timerSeconds; updateTimerUI();
+                const startAt = Date.now(); const totalMs = state.timerSeconds * 1000;
+                timerInterval = setInterval(() => {
+                    const remaining = Math.max(0, (totalMs - (Date.now() - startAt)) / 1000);
+                    timeLeft = remaining; updateTimerUI();
+                    if (remaining <= 0) { stopTimer(); handleTimerExpired(); }
+                }, 100);
+            }
+
+            function applyOverlayStyle(colorHex) {
+                const ov = $('winnerOverlay');
+                ov.className = 'winner-overlay ' + state.overlayAnim;
+                document.documentElement.style.setProperty('--overlay-dur', state.overlaySpeed + 's');
+                document.documentElement.style.setProperty('--win-color', colorHex);
+                $('winnerCard').style.borderColor = colorHex;
+            }
+
+            function handleTimerExpired() {
+                if (isLocked) return;
+                isLocked = true; roundActive = false;
+                playTone(state.timerTone, false); vibrate([120, 60, 120, 60, 180]);
+                if (!state.autoRandomOnTimeout || onlineRole !== 'local') { showZeroToastAndFinish(); return; }
+                const b1 = $('buzzer1'), b2 = $('buzzer2');
+                b1.classList.remove('locked', 'standby'); b2.classList.remove('locked', 'standby');
+                b1.disabled = true; b2.disabled = true;
+                let flashes = 0; let current = Math.random() < 0.5 ? 1 : 2;
+                rouletteInterval = setInterval(() => {
+                    b1.classList.toggle('roulette-flash', current === 1);
+                    b2.classList.toggle('roulette-flash', current === 2);
+                    flashes++;
+                    if (flashes >= 12) {
+                        clearInterval(rouletteInterval);
+                        b1.classList.remove('roulette-flash'); b2.classList.remove('roulette-flash');
+                        openRandomTurnOverlay(current, 'random_first');
+                    } else { current = current === 1 ? 2 : 1; }
+                }, 110);
+            }
+
+            function openRandomTurnOverlay(teamNum, mode) {
+                winnerTeam = teamNum; turnMode = mode;
+                const other = teamNum === 1 ? 2 : 1;
+                $('buzzer1').classList.remove('winner-active', 'locked');
+                $('buzzer2').classList.remove('winner-active', 'locked');
+                $('stealCount').classList.remove('show');
+                $('buzzer' + teamNum).classList.add('winner-active');
+                $('buzzer' + other).classList.add('locked');
+                const tObj = state.teams[teamNum];
+                applyOverlayStyle(tObj.color);
+                $('winnerBadge').textContent = mode === 'random_first' ? t('randomTurnBadge') : (mode === 'steal' ? t('stealBadge') : t('passedTurnBadge'));
+                $('winnerTitle').textContent = tObj.name;
+                $('winnerMeta').textContent = mode === 'steal' ? t('stealMeta') : t('answerNowNoTimer');
+                $('btnCorrect').textContent = t('correct') + ' (+' + getCorrectPoints(teamNum) + ')';
+                $('btnPassTurn').style.display = 'none';
+                $('btnWrong').className = mode === 'random_first' ? 'action-btn btn-pass' : 'action-btn btn-wrong';
+                $('btnWrong').textContent = mode === 'random_first' ? t('noAnswerNext') : (mode === 'steal' ? t('stealFail') : t('noAnswerZero'));
+                showOverlay();
+            }
+
+            function showToastAndThen(message, isTiebreaker, callback) {
+                const toast = $('zeroToast');
+                toast.textContent = message; toast.classList.toggle('tiebreaker', !!isTiebreaker); toast.classList.add('show');
+                vibrate(isTiebreaker ? [100, 50, 140] : [80, 40, 80]);
+                clearTimeout(pendingTimeout);
+                pendingTimeout = setTimeout(() => { toast.classList.remove('show', 'tiebreaker'); callback(); }, isTiebreaker ? 1900 : 1600);
+            }
+            function showZeroToastAndFinish() { addHistory(null, 'zero', 0); saveState(); showToastAndThen(t('zeroBoth'), false, () => checkEndOfRound()); }
+
+            function startConfetti() {
+                const canvas = $('confettiCanvas'); const ctx = canvas.getContext('2d');
+                canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+                const colors = ['#fbbf24', '#38bdf8', '#f43f5e', '#10b981', '#a855f7', '#ffffff'];
+                const pieces = Array.from({ length: 115 }, () => ({
+                    x: Math.random() * canvas.width, y: Math.random() * -canvas.height, w: 6 + Math.random() * 6, h: 8 + Math.random() * 8,
+                    vy: 2.4 + Math.random() * 3.8, vx: (Math.random() - 0.5) * 2.4, rot: Math.random() * 360, vr: (Math.random() - 0.5) * 8,
+                    c: colors[Math.floor(Math.random() * colors.length)]
+                }));
+                const draw = () => {
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    pieces.forEach((p) => {
+                        p.y += p.vy; p.x += p.vx; p.rot += p.vr;
+                        if (p.y > canvas.height + 20) { p.y = -20; p.x = Math.random() * canvas.width; }
+                        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate((p.rot * Math.PI) / 180);
+                        ctx.fillStyle = p.c; ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h); ctx.restore();
+                    });
+                    confettiRaf = requestAnimationFrame(draw);
+                };
+                if (confettiRaf) cancelAnimationFrame(confettiRaf); draw();
+            }
+            function stopConfetti() { if (confettiRaf) { cancelAnimationFrame(confettiRaf); confettiRaf = null; } }
+
+            function showChampionOverlay(champTeamNum) {
+                stopTimer(); clearPending(); winnerTeam = null; roundActive = false; isLocked = true;
+                $('winnerOverlay').classList.remove('show'); $('startOverlay').classList.remove('show');
+                const t1 = state.teams[1], t2 = state.teams[2], champ = state.teams[champTeamNum];
+                $('champName').textContent = champ.name; $('champName').style.color = champ.color;
+                $('champTeam1Name').textContent = t1.name; $('champTeam1Score').textContent = cleanNum(t1.score);
+                $('champTeam2Name').textContent = t2.name; $('champTeam2Score').textContent = cleanNum(t2.score);
+                $('champRoundsMeta').textContent = t('roundsPlayed') + ' ' + state.round;
+                playTone('victory', false); vibrate([120, 60, 120, 60, 220]);
+                $('championOverlay').classList.add('show'); startConfetti();
+            }
+
+            function checkEndOfRound() {
+                const s1 = cleanNum(state.teams[1].score), s2 = cleanNum(state.teams[2].score);
+                if (state.totalRounds > 0 && state.round >= state.totalRounds) {
+                    if (s1 === s2) {
+                        if (state.autoTiebreaker) {
+                            state.totalRounds += 1; isTiebreakerRound = true; addHistory(null, 'tie', 0); saveState();
+                            $('winnerOverlay').classList.remove('show');
+                            showToastAndThen(t('tieAdded'), true, () => prepareNewRound(true));
+                            return;
+                        }
+                    } else { showChampionOverlay(s1 > s2 ? 1 : 2); return; }
+                }
+                isTiebreakerRound = false;
+                prepareNewRound(true);
+            }
+
+            function render(bumpTeam, isNegativeBump) {
+                applyLanguageUI();
+                document.documentElement.style.setProperty('--overlay-dur', state.overlaySpeed + 's');
+                document.body.dataset.theme = state.theme;
+                [1, 2].forEach((n) => {
+                    const k = state.teams[n].streak;
+                    $('streak' + n).textContent = '🔥' + k;
+                    $('streak' + n).classList.toggle('visible', k >= 2);
+                });
+                const mult = getMult();
+                $('multBtn').textContent = '×' + mult; $('multBtn').classList.toggle('on', mult > 1);
+
+                const shell = $('appShell');
+                shell.className = 'app-shell ' + state.shape + (onlineRole === 'host' ? ' online-host' : (onlineRole === 'guest' ? ' online-guest' : ''));
+                $('zone1').classList.toggle('rotated', onlineRole === 'local' && state.rotateTop);
+                $('onlineRoomBtn').classList.toggle('online-active', onlineRole !== 'local');
+                $('roomMiniTag').classList.toggle('show', onlineRole !== 'local' && !!currentRoomCode);
+                if (currentRoomCode) $('roomMiniTag').textContent = '#' + currentRoomCode;
+                $('btnExitRoom').style.display = onlineRole !== 'local' ? 'block' : 'none';
+
+                const t1 = state.teams[1], t2 = state.teams[2];
+                const s1 = cleanNum(t1.score), s2 = cleanNum(t2.score);
+                $('name1').textContent = t1.name; $('name2').textContent = t2.name;
+                $('buzzer1').style.backgroundColor = t1.color; $('buzzer2').style.backgroundColor = t2.color;
+                $('tug1').style.backgroundColor = t1.color; $('tug2').style.backgroundColor = t2.color;
+                $('score1').textContent = s1; $('score2').textContent = s2;
+                $('crown1').classList.toggle('visible', s1 > s2); $('crown2').classList.toggle('visible', s2 > s1);
+
+                const p1 = Math.max(0, s1), p2 = Math.max(0, s2), sum = p1 + p2;
+                const pct1 = sum === 0 ? 50 : Math.round((p1 / sum) * 100);
+                $('tug1').style.width = pct1 + '%'; $('tug2').style.width = (100 - pct1) + '%';
+
+                const roundLabel = isTiebreakerRound ? t('tiebreakerRound') : (state.totalRounds > 0 ? (t('round') + ' ' + state.round + ' / ' + state.totalRounds) : (t('round') + ' ' + state.round));
+                const badge = $('roundBadge');
+                badge.textContent = roundLabel + (getMult() > 1 ? ' ×' + getMult() : '');
+                badge.classList.toggle('tiebreaker', isTiebreakerRound);
+                $('startRoundSub').textContent = roundLabel;
+                $('undoBtn').style.display = (lastScoreAction && onlineRole !== 'guest') ? 'flex' : 'none';
+
+                if (bumpTeam) {
+                    const el = $('score' + bumpTeam);
+                    el.classList.remove('bump', 'neg-bump'); void el.offsetWidth;
+                    el.classList.add(isNegativeBump ? 'neg-bump' : 'bump');
+                    setTimeout(() => el.classList.remove('bump', 'neg-bump'), 260);
+                }
+                updateTimerUI();
+            }
+
+            function applyScoreChange(teamNum, delta) {
+                const prev = state.teams[teamNum].score;
+                let nextVal = cleanNum(prev + delta);
+                if (!state.allowNegative && delta < 0 && nextVal < 0) nextVal = Math.min(0, prev);
+                state.teams[teamNum].score = nextVal;
+                saveState();
+                syncHostDoc();
+                render(teamNum, delta < 0);
+                return cleanNum(nextVal - prev);
+            }
+
+            function flash(color) {
+                const l = $('flashLayer'); l.style.background = color; l.style.opacity = '0.32';
+                setTimeout(() => { l.style.opacity = '0'; }, 130);
+            }
+
+            function prepareNewRound(incrementRound) {
+                stopTimer(); clearPending();
+                if (incrementRound) { state.manualMult = 1; state.round += 1; saveState(); }
+                roundActive = false; isLocked = true; winnerTeam = null; turnMode = 'normal'; timeLeft = state.timerSeconds;
+                const b1 = $('buzzer1'), b2 = $('buzzer2');
+                b1.disabled = true; b2.disabled = true;
+                b1.className = 'buzzer-btn standby'; b2.className = 'buzzer-btn standby';
+                $('hint1').textContent = t('pressStartHint'); $('hint2').textContent = t('pressStartHint');
+                $('winnerOverlay').classList.remove('show');
+                $('btnPassTurn').style.display = '';
+                $('startOverlay').classList.toggle('show', onlineRole !== 'guest');
+                syncHostDoc({ status: 'standby', winnerTeam: null, elapsed: null });
+                render();
+            }
+
+            $('startRoundBtn').addEventListener('click', () => {
+                if (onlineRole === 'guest') return;
+                getCtx(); requestWake();
+                $('startOverlay').classList.remove('show');
+                roundActive = true; isLocked = false; roundStartPerf = performance.now();
+                const b1 = $('buzzer1'), b2 = $('buzzer2');
+                b1.disabled = false; b2.disabled = false; b1.className = 'buzzer-btn'; b2.className = 'buzzer-btn';
+                $('hint1').textContent = t('pressFastHint'); $('hint2').textContent = t('pressFastHint');
+                vibrate(25); startTimer();
+                syncHostDoc({ status: 'active', winnerTeam: null, elapsed: null });
+            });
+
+            async function handleBuzz(teamNum, event) {
+                if (event) event.preventDefault();
+                if (!roundActive || isLocked) return;
+                if (event && event.pointerType === 'mouse' && event.button !== 0) return;
+                if (onlineRole === 'host' && teamNum !== 1) return;
+                if (onlineRole === 'guest' && teamNum !== 2) return;
+
+                const elapsed = ((performance.now() - roundStartPerf) / 1000).toFixed(2);
+
+                if (onlineRole !== 'local' && fbReady && currentRoomCode) {
+                    isLocked = true; roundActive = false; stopTimer();
+                    try {
+                        await runTransaction(db, async (tx) => {
+                            const ref = roomDocRef(currentRoomCode);
+                            const snap = await tx.get(ref);
+                            if (!snap.exists()) return;
+                            const d = snap.data();
+                            if (d.status === 'active' && !d.winnerTeam) {
+                                tx.update(ref, { status: 'buzzed', winnerTeam: teamNum, elapsed, pressTime: serverTimestamp() });
+                            }
+                        });
+                    } catch (err) { console.error('Buzz tx error:', err); }
+                    return;
+                }
+
+                isLocked = true; roundActive = false; winnerTeam = teamNum; turnMode = 'normal'; stopTimer();
+                const other = teamNum === 1 ? 2 : 1; lastElapsed = elapsed;
+                $('buzzer1').disabled = true; $('buzzer2').disabled = true;
+                $('buzzer' + teamNum).classList.add('winner-active'); $('buzzer' + other).classList.add('locked');
+                $('hint' + teamNum).textContent = t('pressedFirstHint'); $('hint' + other).textContent = t('lockedHint');
+                const winTeam = state.teams[teamNum];
+                applyOverlayStyle(winTeam.color); playTone(winTeam.tone, false); vibrate([80, 40, 80]); flash(winTeam.color);
+                const pen = cleanNum(getActivePenalty() * (state.multPenalty ? getMult() : 1));
+                $('btnPassTurn').style.display = ''; $('stealCount').classList.remove('show');
+                $('winnerBadge').textContent = t('firstBuzzed'); $('winnerTitle').textContent = winTeam.name;
+                $('winnerMeta').textContent = t('responseTime') + ' ' + elapsed + ' ' + t('sec');
+                $('btnCorrect').textContent = t('correct') + ' (+' + getCorrectPoints(teamNum) + ')';
+                $('btnWrong').className = 'action-btn btn-wrong';
+                $('btnWrong').textContent = state.deductWrong ? (t('wrong') + ' (-' + pen + ')') : t('wrong');
+                showOverlay();
+            }
+
+            $('buzzer1').addEventListener('pointerdown', (e) => handleBuzz(1, e));
+            $('buzzer2').addEventListener('pointerdown', (e) => handleBuzz(2, e));
+
+            document.querySelectorAll('.step-btn').forEach((btn) => {
+                btn.addEventListener('pointerdown', (e) => {
+                    e.stopPropagation();
+                    if (onlineRole === 'guest') return;
+                    takeSnapshot(); applyScoreChange(Number(btn.dataset.team), Number(btn.dataset.dir)); vibrate(15);
+                });
+            });
+
+            $('undoBtn').addEventListener('click', () => {
+                if (!lastScoreAction || onlineRole === 'guest') return;
+                [1, 2].forEach((n) => Object.assign(state.teams[n], lastScoreAction.teams[n - 1]));
+                state.history = lastScoreAction.history; lastScoreAction = null;
+                saveState(); syncHostDoc(); render(); vibrate(20);
+            });
+
+            $('btnCorrect').addEventListener('click', () => {
+                if (!winnerTeam || tooSoon() || onlineRole === 'guest') return;
+                const team = winnerTeam; const result = (turnMode === 'steal' || turnMode === 'random_second') ? 'steal' : 'correct';
+                const pts = getCorrectPoints(team); winnerTeam = null; clearPending(); takeSnapshot();
+                state.teams[team].streak += 1; state.teams[team === 1 ? 2 : 1].streak = 0;
+                const applied = applyScoreChange(team, pts);
+                addHistory(team, result, applied, turnMode === 'normal' ? lastElapsed : null);
+                saveState(); playTone('victory', false); vibrate(30); checkEndOfRound();
+            });
+
+            $('btnWrong').addEventListener('click', () => {
+                if (!winnerTeam || tooSoon() || onlineRole === 'guest') return;
+                const team = winnerTeam; const other = team === 1 ? 2 : 1;
+                if (turnMode === 'steal') { failSteal(); return; }
+                takeSnapshot(); state.teams[team].streak = 0;
+                if (turnMode === 'random_first') { addHistory(team, 'zero', 0); saveState(); render(); openRandomTurnOverlay(other, 'random_second'); return; }
+                if (turnMode === 'random_second') { addHistory(team, 'wrong', 0); saveState(); winnerTeam = null; $('winnerOverlay').classList.remove('show'); showToastAndThen(t('zeroBoth'), false, () => checkEndOfRound()); return; }
+                let applied = 0;
+                if (state.deductWrong) { const pen = cleanNum(getActivePenalty() * (state.multPenalty ? getMult() : 1)); playTone('error', false); applied = applyScoreChange(team, -pen); }
+                addHistory(team, 'wrong', applied, lastElapsed); saveState(); render(); vibrate(25);
+                if (state.stealMode && onlineRole === 'local') openSteal(other); else finishTurn();
+            });
+
+            $('btnPassTurn').addEventListener('click', () => { if (!winnerTeam || tooSoon() || onlineRole === 'guest') return; openRandomTurnOverlay(winnerTeam === 1 ? 2 : 1, 'random_second'); });
+
+            function skipRound() {
+                if (onlineRole === 'guest') return;
+                winnerTeam = null; clearPending(); stopTimer(); roundActive = false; isLocked = true;
+                $('winnerOverlay').classList.remove('show'); checkEndOfRound();
+            }
+            $('btnIgnore').addEventListener('click', () => { if (!tooSoon()) skipRound(); });
+            $('barNextBtn').addEventListener('click', skipRound);
+            $('multBtn').addEventListener('click', () => { if (onlineRole === 'guest') return; state.manualMult = (Number(state.manualMult) || 1) % 3 + 1; saveState(); render(); });
+
+            $('dockToggle').addEventListener('click', () => $('sideDock').classList.toggle('open'));
+            document.querySelectorAll('[data-sfx]').forEach((b) => b.addEventListener('click', () => playSfx(b.dataset.sfx)));
+            $('historyBtn').addEventListener('click', () => { renderHistory(); $('historyModal').classList.add('open'); });
+            $('closeHistoryBtn').addEventListener('click', () => $('historyModal').classList.remove('open'));
+            $('historyModal').addEventListener('click', (e) => { if (e.target === $('historyModal')) $('historyModal').classList.remove('open'); });
+
+            function resetMatch() {
+                if (onlineRole === 'guest') return;
+                stopConfetti(); $('championOverlay').classList.remove('show');
+                state.teams[1].score = 0; state.teams[2].score = 0; state.round = 1;
+                state.totalRounds = Math.max(0, state.totalRounds - state.history.filter((h) => h.result === 'tie').length);
+                state.history = []; state.teams[1].streak = 0; state.teams[2].streak = 0;
+                state.manualMult = 1; isTiebreakerRound = false; lastScoreAction = null;
+                saveState(); prepareNewRound(false);
+            }
+            $('barResetBtn').addEventListener('click', resetMatch);
+            $('newMatchBtn').addEventListener('click', resetMatch);
+            $('closeChampBtn').addEventListener('click', () => { stopConfetti(); $('championOverlay').classList.remove('show'); });
+
+            // ---- نافذة اختيار الوضع والغرفة الأونلاين ----
+            $('onlineRoomBtn').addEventListener('click', () => {
+                $('onlineModal').classList.add('open');
+                initFirebase();
+            });
+            $('pickLocalBtn').addEventListener('click', () => {
+                detachRoom(); onlineRole = 'local'; currentRoomCode = null;
+                $('onlineModal').classList.remove('open');
+                prepareNewRound(false);
+            });
+            $('pickOnlineBtn').addEventListener('click', async () => {
+                $('modePickerView').style.display = 'none';
+                $('roomSetupView').style.display = 'flex';
+                $('roomStatusMsg').textContent = '';
+                await initFirebase();
+            });
+            $('btnBackToModePicker').addEventListener('click', () => {
+                $('roomSetupView').style.display = 'none';
+                $('modePickerView').style.display = 'flex';
+                $('roomStatusMsg').textContent = '';
+            });
+            $('tabHostRoom').addEventListener('click', () => {
+                $('tabHostRoom').classList.add('active'); $('tabJoinRoom').classList.remove('active');
+                $('hostRoomPane').style.display = 'flex'; $('joinRoomPane').style.display = 'none';
+                $('roomStatusMsg').textContent = '';
+            });
+            $('tabJoinRoom').addEventListener('click', () => {
+                $('tabJoinRoom').classList.add('active'); $('tabHostRoom').classList.remove('active');
+                $('joinRoomPane').style.display = 'flex'; $('hostRoomPane').style.display = 'none';
+                $('roomStatusMsg').textContent = '';
+            });
+            $('btnCreateRoom').addEventListener('click', async () => {
+                const btn = $('btnCreateRoom'); btn.disabled = true; btn.textContent = 'جاري إنشاء الغرفة...';
+                $('roomStatusMsg').textContent = '';
+                try {
+                    const ok = await initFirebase();
+                    if (!ok) { $('roomStatusMsg').textContent = 'الاتصال السحابي غير متوفر في هذه البيئة.'; return; }
+                    const code = String(Math.floor(1000 + Math.random() * 9000));
+                    await setDoc(roomDocRef(code), {
+                        team1Name: state.teams[1].name, team2Name: state.teams[2].name,
+                        team1Color: state.teams[1].color, team2Color: state.teams[2].color,
+                        score1: cleanNum(state.teams[1].score), score2: cleanNum(state.teams[2].score),
+                        round: state.round, totalRounds: state.totalRounds,
+                        status: 'standby', winnerTeam: null, elapsed: null, createdAt: serverTimestamp()
+                    });
+                    $('generatedRoomCode').textContent = code;
+                    currentRoomCode = code; onlineRole = 'host';
+                    attachRoomListener(code);
+                    $('onlineModal').classList.remove('open');
+                    prepareNewRound(false);
+                } catch (err) {
+                    $('roomStatusMsg').textContent = 'فشل إنشاء الغرفة: ' + (err?.message || 'تحقق من الإنترنت');
+                } finally { btn.disabled = false; btn.textContent = 'توليد كود غرفة وبدء اللعب'; }
+            });
+            $('btnJoinRoom').addEventListener('click', async () => {
+                const code = normalizeDigits($('joinRoomInput').value);
+                if (code.length !== 4) { $('roomStatusMsg').textContent = 'أدخل كود مكون من 4 أرقام صحيحة.'; return; }
+                const btn = $('btnJoinRoom'); btn.disabled = true; btn.textContent = 'جاري دخول الغرفة...';
+                $('roomStatusMsg').textContent = '';
+                try {
+                    const ok = await initFirebase();
+                    if (!ok) { $('roomStatusMsg').textContent = 'الاتصال السحابي غير متوفر في هذه البيئة.'; return; }
+                    const snap = await getDoc(roomDocRef(code));
+                    if (!snap.exists()) { $('roomStatusMsg').textContent = 'الغرفة (' + code + ') غير موجودة. تأكد أن الهاتف 1 أنشأها.'; return; }
+                    currentRoomCode = code; onlineRole = 'guest';
+                    attachRoomListener(code);
+                    $('onlineModal').classList.remove('open');
+                    render();
+                } catch (err) {
+                    $('roomStatusMsg').textContent = 'تعذر دخول الغرفة: ' + (err?.message || 'تحقق من الاتصال');
+                } finally { btn.disabled = false; btn.textContent = 'دخول الغرفة (الفريق 2)'; }
+            });
+            $('btnExitRoom').addEventListener('click', () => {
+                detachRoom(); onlineRole = 'local'; currentRoomCode = null;
+                $('onlineModal').classList.remove('open');
+                prepareNewRound(false);
+            });
+
+            // ---- التبويبات والإعدادات ----
+            document.querySelectorAll('.tab-btn').forEach((tab) => {
+                tab.addEventListener('click', () => {
+                    document.querySelectorAll('.tab-btn').forEach((el) => el.classList.remove('active'));
+                    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+                    tab.classList.add('active'); $(tab.dataset.tab).classList.add('active');
+                });
+            });
+            document.querySelectorAll('.color-dots').forEach((group) => {
+                const targetId = group.dataset.for;
+                group.querySelectorAll('.color-dot').forEach((dot) => dot.addEventListener('click', () => { $(targetId).value = dot.dataset.hex; }));
+            });
+            function fillSelect(elId, list, selected) {
+                const sel = $(elId); sel.innerHTML = '';
+                list.forEach((item) => { const o = document.createElement('option'); o.value = item.id; o.textContent = item.name; if (item.id === selected) o.selected = true; sel.appendChild(o); });
+            }
+            function renderDeviceStatus() {
+                $('deviceStatus').textContent = [t('wakeLock' in navigator ? 'wakeOk' : 'wakeNo'), t('offline'), storageFailed ? t('noStore') : ''].filter(Boolean).join(' ');
+            }
+            function renderThemeChips() {
+                const wrap = $('themeChips'); wrap.textContent = '';
+                THEMES.forEach((th) => {
+                    const b = document.createElement('button'); b.type = 'button';
+                    b.className = 'chip' + (state.theme === th.id ? ' selected' : '');
+                    b.textContent = t('th_' + th.id); b.dataset.theme = th.id;
+                    b.addEventListener('click', () => {
+                        state.theme = th.id; state.teams[1].color = th.c1; state.teams[2].color = th.c2;
+                        $('inColor1').value = th.c1; $('inColor2').value = th.c2;
+                        saveState(); render(); renderThemeChips();
+                    });
+                    wrap.appendChild(b);
+                });
+            }
+            function openSettings() {
+                $('inLang').value = state.lang;
+                $('inName1').value = state.teams[1].name; $('inColor1').value = state.teams[1].color;
+                $('inName2').value = state.teams[2].name; $('inColor2').value = state.teams[2].color;
+                $('inRotate').checked = state.rotateTop; $('inVibrate').checked = state.vibrate;
+                $('inTotalRounds').value = state.totalRounds; $('inAutoTiebreaker').checked = state.autoTiebreaker;
+                $('inTimerEnabled').checked = state.timerEnabled; $('inTimerRange').value = state.timerSeconds;
+                $('inTimerSec').value = state.timerSeconds; $('timerSecText').textContent = state.timerSeconds;
+                $('inAutoRandom').checked = state.autoRandomOnTimeout;
+                $('inSoundEnabled').checked = state.soundEnabled; $('inVolume').value = state.volume; $('volText').textContent = state.volume;
+                fillSelect('inTone1', BUZZER_TONES, state.teams[1].tone);
+                fillSelect('inTone2', BUZZER_TONES, state.teams[2].tone);
+                fillSelect('inTimerTone', TIMER_TONES, state.timerTone);
+                $('inOverlaySpeed').value = state.overlaySpeed; $('speedText').textContent = Number(state.overlaySpeed).toFixed(2);
+                $('inKeepAwake').checked = state.keepAwake; $('inSteal').checked = state.stealMode; $('inStealSec').value = state.stealSeconds;
+                $('inLastMult').value = state.lastRoundMult; $('inMultPen').checked = state.multPenalty;
+                $('inStreakBonus').value = state.streakBonus; $('inStreakFrom').value = state.streakFrom;
+                renderDeviceStatus(); renderThemeChips();
+                $('inStep').value = cleanNum(state.pointStep); $('inDeduct').checked = state.deductWrong;
+                $('inPenaltyVal').value = getActivePenalty(); $('inAllowNegative').checked = state.allowNegative;
+                $('penaltyConfigBox').style.display = state.deductWrong ? 'block' : 'none';
+
+                const mkChips = (id, list, activeFn, textFn, onPick) => {
+                    const w = $(id); w.innerHTML = '';
+                    list.forEach((it) => {
+                        const b = document.createElement('button'); b.type = 'button';
+                        b.className = 'chip' + (activeFn(it) ? ' selected' : '');
+                        b.textContent = textFn(it);
+                        b.addEventListener('click', () => { w.querySelectorAll('.chip').forEach((c) => c.classList.remove('selected')); b.classList.add('selected'); onPick(it, b); });
+                        w.appendChild(b);
+                    });
+                };
+                mkChips('shapeChips', SHAPES, (s) => state.shape === s.id, (s) => s.name, (s, b) => { b.dataset.shape = s.id; });
+                document.querySelectorAll('#shapeChips .chip').forEach((b, i) => b.dataset.shape = SHAPES[i].id);
+                mkChips('roundChips', ROUND_PRESETS, (r) => state.totalRounds === r.val, (r) => r.labelKey ? t(r.labelKey) : r.label, (r) => { $('inTotalRounds').value = r.val; });
+                mkChips('speedChips', SPEED_PRESETS, (sp) => Math.abs(Number(state.overlaySpeed) - sp.val) < 0.03, (sp) => t(sp.labelKey), (sp) => { $('inOverlaySpeed').value = sp.val; $('speedText').textContent = sp.val.toFixed(2); });
+                mkChips('animChips', ANIM_STYLES, (a) => state.overlayAnim === a.id, (a) => a.name, (a, b) => { b.dataset.anim = a.id; });
+                document.querySelectorAll('#animChips .chip').forEach((b, i) => b.dataset.anim = ANIM_STYLES[i].id);
+                mkChips('pointChips', POINT_PRESETS, (v) => cleanNum(state.pointStep) === v, (v) => '+' + v, (v) => { $('inStep').value = v; });
+
+                const penWrap = $('penaltyChips'); penWrap.innerHTML = '';
+                const sameBtn = document.createElement('button'); sameBtn.type = 'button';
+                sameBtn.className = 'chip' + (state.penaltySameAsStep ? ' selected' : '');
+                sameBtn.textContent = t('sameAsStep');
+                sameBtn.addEventListener('click', () => {
+                    state.penaltySameAsStep = true; $('inPenaltyVal').value = cleanNum($('inStep').value) || cleanNum(state.pointStep);
+                    penWrap.querySelectorAll('.chip').forEach((c) => c.classList.remove('selected')); sameBtn.classList.add('selected');
+                });
+                penWrap.appendChild(sameBtn);
+                PENALTY_PRESETS.forEach((val) => {
+                    const b = document.createElement('button'); b.type = 'button';
+                    b.className = 'chip' + (!state.penaltySameAsStep && cleanNum(state.penaltyValue) === val ? ' selected' : '');
+                    b.textContent = '-' + val;
+                    b.addEventListener('click', () => {
+                        state.penaltySameAsStep = false; $('inPenaltyVal').value = val;
+                        penWrap.querySelectorAll('.chip').forEach((c) => c.classList.remove('selected')); b.classList.add('selected');
+                    });
+                    penWrap.appendChild(b);
+                });
+                $('settingsModal').classList.add('open');
+            }
+
+            $('openSettingsBtn').addEventListener('click', openSettings);
+            $('closeSettingsBtn').addEventListener('click', () => $('settingsModal').classList.remove('open'));
+            $('settingsModal').addEventListener('click', (e) => { if (e.target === $('settingsModal')) $('settingsModal').classList.remove('open'); });
+            $('inVolume').addEventListener('input', (e) => { $('volText').textContent = e.target.value; });
+            $('inTimerRange').addEventListener('input', (e) => { $('inTimerSec').value = e.target.value; $('timerSecText').textContent = e.target.value; });
+            $('inTimerSec').addEventListener('input', (e) => { const v = Math.max(5, Math.min(180, Number(e.target.value) || 5)); $('inTimerRange').value = v; $('timerSecText').textContent = v; });
+            $('inOverlaySpeed').addEventListener('input', (e) => { $('speedText').textContent = Number(e.target.value).toFixed(2); });
+            document.querySelectorAll('[data-preview]').forEach((btn) => btn.addEventListener('click', () => playTone(btn.dataset.preview === '1' ? $('inTone1').value : $('inTone2').value, true)));
+            $('previewTimerTone').addEventListener('click', () => playTone($('inTimerTone').value, true));
+            $('inLang').addEventListener('change', (e) => { state.lang = e.target.value; saveState(); render(); });
+            $('inDeduct').addEventListener('change', (e) => { $('penaltyConfigBox').style.display = e.target.checked ? 'block' : 'none'; });
+            $('inPenaltyVal').addEventListener('input', () => { state.penaltySameAsStep = false; document.querySelectorAll('#penaltyChips .chip').forEach((c) => c.classList.remove('selected')); });
+
+            $('saveSettingsBtn').addEventListener('click', () => {
+                const n1 = $('inName1').value.trim(), n2 = $('inName2').value.trim();
+                if (n1) state.teams[1].name = n1; if (n2) state.teams[2].name = n2;
+                state.teams[1].color = $('inColor1').value; state.teams[2].color = $('inColor2').value;
+                state.teams[1].tone = $('inTone1').value; state.teams[2].tone = $('inTone2').value;
+                const chosenShape = document.querySelector('#shapeChips .chip.selected'); if (chosenShape) state.shape = chosenShape.dataset.shape;
+                const chosenAnim = document.querySelector('#animChips .chip.selected'); if (chosenAnim) state.overlayAnim = chosenAnim.dataset.anim;
+                state.rotateTop = $('inRotate').checked; state.vibrate = $('inVibrate').checked;
+                state.totalRounds = Math.max(0, Math.min(99, parseInt($('inTotalRounds').value, 10) || 0));
+                state.autoTiebreaker = $('inAutoTiebreaker').checked; state.timerEnabled = $('inTimerEnabled').checked;
+                state.timerSeconds = Math.max(5, Math.min(180, Number($('inTimerSec').value) || 15));
+                state.timerTone = $('inTimerTone').value; state.autoRandomOnTimeout = $('inAutoRandom').checked;
+                state.soundEnabled = $('inSoundEnabled').checked; state.volume = Number($('inVolume').value);
+                state.overlaySpeed = Math.max(0.15, Math.min(1.2, Number($('inOverlaySpeed').value) || 0.65));
+                const step = parseFloat($('inStep').value); state.pointStep = (!isNaN(step) && step > 0) ? cleanNum(step) : 1;
+                state.deductWrong = $('inDeduct').checked;
+                const penVal = parseFloat($('inPenaltyVal').value); state.penaltyValue = (!isNaN(penVal) && penVal >= 0) ? cleanNum(penVal) : state.pointStep;
+                state.allowNegative = $('inAllowNegative').checked; state.lang = $('inLang').value;
+                const clamp = (id, min, max, dflt) => { const v = parseFloat($(id).value); return isNaN(v) ? dflt : Math.max(min, Math.min(max, v)); };
+                state.keepAwake = $('inKeepAwake').checked; if (state.keepAwake) requestWake(); else releaseWake();
+                state.stealMode = $('inSteal').checked; state.stealSeconds = Math.round(clamp('inStealSec', 3, 60, 5));
+                state.lastRoundMult = Number($('inLastMult').value) || 1; state.multPenalty = $('inMultPen').checked;
+                state.streakBonus = cleanNum(clamp('inStreakBonus', 0, 100, 0)); state.streakFrom = Math.round(clamp('inStreakFrom', 2, 20, 3));
+                if (!roundActive) timeLeft = state.timerSeconds;
+                saveState(); syncHostDoc(); render(); $('settingsModal').classList.remove('open');
+            });
+
+            $('resetAllBtn').addEventListener('click', () => { $('settingsModal').classList.remove('open'); resetMatch(); });
+
+            prepareNewRound(false);
+            initFirebase();
+        })();
+    </script>
+</body>
+</html>
